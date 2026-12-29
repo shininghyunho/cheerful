@@ -89,6 +89,18 @@ void main() {
       );
     });
 
+    test('스타일을 다시 저장하면 기존 행이 바뀐다', () async {
+      for (final style in [CheerStyle.work, CheerStyle.family]) {
+        await db
+            .into(db.userSettings)
+            .insertOnConflictUpdate(UserSettingsCompanion.insert(style: style));
+      }
+      expect(
+        (await db.select(db.userSettings).getSingle()).style,
+        CheerStyle.family,
+      );
+    });
+
     test('사용자 설정은 한 행만 저장할 수 있다', () async {
       await expectLater(
         db

@@ -5,8 +5,10 @@ import 'enums.dart';
 /// 사용자 설정. 항상 최대 한 행만 있으며, 행이 없으면 온보딩 전이다.
 @DataClassName('UserSetting')
 class UserSettings extends Table {
+  // SQLite는 정수 기본 키의 DEFAULT를 무시하고 번호를 자동으로 매긴다.
+  // 그래서 DB 기본값이 아니라 앱에서 항상 1을 넣는다.
   IntColumn get id => integer()
-      .withDefault(const Constant(1))
+      .clientDefault(() => 1)
       .check(const CustomExpression<bool>('id = 1'))();
   TextColumn get style => textEnum<CheerStyle>()();
 

@@ -18,7 +18,7 @@ class $UserSettingsTable extends UserSettings
     check: () => const CustomExpression<bool>('id = 1'),
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    defaultValue: const Constant(1),
+    clientDefault: () => 1,
   );
   @override
   late final GeneratedColumnWithTypeConverter<CheerStyle, String> style =
