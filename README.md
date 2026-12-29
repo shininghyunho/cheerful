@@ -18,7 +18,7 @@ flutter test      # 테스트
 lib/
   main.dart     앱 시작점
   app/          앱 전체 설정 (테마, 화면 이동)
-  data/         로컬 DB
+  data/         로컬 DB, 응원 문구
   features/     기능별 폴더 (home, history, settings)
 assets/content/ 응원 문구 JSON
 test/           테스트

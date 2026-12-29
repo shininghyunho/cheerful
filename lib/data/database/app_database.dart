@@ -41,6 +41,18 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// 문구 ID별로 가장 늦은 예약 시각. 받은 응원과 발송 전 예약을 모두 포함한다.
+  Future<Map<String, DateTime>> lastUsedAtByPhrase() async {
+    final lastUsedAt = cheers.scheduledAt.max();
+    final query = selectOnly(cheers)
+      ..addColumns([cheers.phraseId, lastUsedAt])
+      ..groupBy([cheers.phraseId]);
+    return {
+      for (final row in await query.get())
+        row.read(cheers.phraseId)!: row.read(lastUsedAt)!,
+    };
+  }
 }
 
 final databaseProvider = Provider<AppDatabase>((ref) {

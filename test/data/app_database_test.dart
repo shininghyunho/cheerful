@@ -50,6 +50,22 @@ void main() {
       expect(cheer.scheduledAt, scheduledAt);
     });
 
+    test('문구별로 가장 늦은 예약 시각을 상태와 관계없이 구한다', () async {
+      final later = scheduledAt.add(const Duration(days: 40));
+      await insertCheer(db);
+      await db
+          .into(db.cheers)
+          .insert(
+            CheersCompanion.insert(
+              phraseId: 'work-001',
+              slot: TimeSlot.morning,
+              scheduledAt: later,
+              status: const Value(CheerStatus.sent),
+            ),
+          );
+      expect(await db.lastUsedAtByPhrase(), {'work-001': later});
+    });
+
     test('같은 응원에는 경험치를 두 번 지급할 수 없다', () async {
       final id = await insertCheer(db);
       await db.into(db.xpGrants).insert(grant(id));
