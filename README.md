@@ -6,6 +6,7 @@
 
 ```sh
 flutter pub get
+dart run build_runner build   # DB 테이블을 바꾼 뒤 코드 다시 생성
 flutter run       # 연결된 Android 기기 또는 에뮬레이터에서 실행
 flutter analyze   # 코드 검사
 flutter test      # 테스트
@@ -17,6 +18,7 @@ flutter test      # 테스트
 lib/
   main.dart     앱 시작점
   app/          앱 전체 설정 (테마, 화면 이동)
+  data/         로컬 DB
   features/     기능별 폴더 (home, history, settings)
 assets/content/ 응원 문구 JSON
 test/           테스트
@@ -24,3 +26,4 @@ test/           테스트
 
 - 상태 관리: Riverpod
 - 화면 이동: go_router
+- 로컬 DB: SQLite + Drift
