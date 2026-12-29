@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/cheer/cheer_screen.dart';
 import '../features/history/history_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/settings/settings_screen.dart';
@@ -10,6 +11,7 @@ abstract final class AppRoutes {
   static const home = '/';
   static const history = '/history';
   static const settings = '/settings';
+  static String cheer(int id) => '/cheers/$id';
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -26,6 +28,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.settings,
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/cheers/:id',
+        builder: (context, state) =>
+            CheerScreen(cheerId: int.parse(state.pathParameters['id']!)),
       ),
     ],
   );
