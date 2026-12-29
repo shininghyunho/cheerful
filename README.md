@@ -1,6 +1,6 @@
 # 응원의 한마디 (cheerful)
 
-정해둔 시간에 응원 알림을 먼저 보내주는 Android 앱. 기획 내용은 `docs/`에 있다.
+정해둔 시간에 응원 알림을 먼저 보내주는 Android 앱. 기획 내용은 `docs/`에, 설계 결정 기록은 [`docs/adr/`](docs/adr/README.md)에 있다.
 
 ## 실행
 
