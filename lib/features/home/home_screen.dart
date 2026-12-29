@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/router.dart';
+import '../character/character_view.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../settings/settings_store.dart';
 import '../settings/widgets/notification_off_banner.dart';
@@ -48,7 +49,20 @@ class HomeScreen extends StatelessWidget {
       body: const Column(
         children: [
           NotificationOffBanner(),
-          Expanded(child: Center(child: Text('정해둔 시간에 응원을 보내드릴게요.'))),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    CharacterView(),
+                    SizedBox(height: 32),
+                    Text('정해둔 시간에 응원을 보내드릴게요.'),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

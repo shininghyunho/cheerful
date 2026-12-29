@@ -413,6 +413,52 @@ void main() {
     expect(find.text(firstPhrase), findsOneWidget);
   });
 
+  testWidgets('응원에 반응하고 홈으로 돌아오면 경험치가 올라 있다', (tester) async {
+    await finishOnboarding();
+    final id = await insertCheer();
+    await pumpApp(tester);
+    expect(find.text('레벨 1'), findsOneWidget);
+    expect(find.text('경험치 0 / 100'), findsOneWidget);
+
+    gateway.tap(id);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('좋아요'));
+    await tester.tap(find.byTooltip('좋아요'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('경험치 10 / 100'), findsOneWidget);
+  });
+
+  testWidgets('레벨이 오르면 캐릭터 외형이 바뀐다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    expect(find.byIcon(Icons.egg), findsOneWidget);
+
+    Future<void> grant(int amount) async {
+      await db
+          .into(db.xpGrants)
+          .insert(
+            XpGrantsCompanion.insert(
+              cheerId: await insertCheer(),
+              amount: amount,
+              grantedAt: DateTime(2026, 12, 1),
+            ),
+          );
+      await tester.pumpAndSettle();
+    }
+
+    await grant(100);
+    expect(find.byIcon(Icons.cruelty_free), findsOneWidget);
+    expect(find.text('레벨 2'), findsOneWidget);
+    expect(find.text('경험치 100 / 400'), findsOneWidget);
+
+    await grant(300);
+    expect(find.byIcon(Icons.emoji_nature), findsOneWidget);
+    expect(find.text('레벨 3'), findsOneWidget);
+    expect(find.text('경험치 400 · 최고 레벨'), findsOneWidget);
+  });
+
   testWidgets('샘플 문구 JSON이 앱에 포함되어 있다', (tester) async {
     final raw = await rootBundle.loadString(
       'assets/content/cheers_sample.json',
