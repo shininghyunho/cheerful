@@ -10,7 +10,9 @@ import '../data/phrases/phrase_picker.dart';
 import 'notification_gateway.dart';
 
 /// 앞으로 며칠치 알림을 예약해 둘지.
-const scheduleDays = 14;
+///
+/// Android는 앱 하나의 알람을 500개로 제한한다. 하루 3개이므로 90일이면 270개다.
+const scheduleDays = 90;
 
 /// DB의 응원 예약과 기기의 알림 예약을 맞춘다.
 class CheerScheduler {
@@ -31,28 +33,15 @@ class CheerScheduler {
 
   Future<void> _last = Future.value();
 
-  /// 앱을 열 때마다 부른다. 지난 예약을 sent로 바꾸고 14일치를 채운다.
-  Future<void> sync() => _runInOrder(() => _sync(discardScheduled: false));
+  /// 앱을 열 때마다 부른다. 지난 예약을 sent로 바꾸고 [scheduleDays]일치를 채운다.
+  Future<void> sync() => _runInOrder(() => _sync());
 
-  /// 스타일이나 알림 설정을 바꾼 뒤 부른다. 발송 전 예약을 버리고 다시 예약한다.
-  Future<void> reschedule() => _runInOrder(() => _sync(discardScheduled: true));
-
-  /// [delay] 뒤에 울리는 시험용 응원을 하나 추가한다. (임시, #5에서 삭제)
-  Future<void> scheduleTest(Duration delay) => _runInOrder(() async {
-    final phrases = await _loadPhrases();
-    final phrase = phrases[_random.nextInt(phrases.length)];
-    final at = _now().add(delay);
-    final id = await _db
-        .into(_db.cheers)
-        .insert(
-          CheersCompanion.insert(
-            phraseId: phrase.id,
-            slot: phrase.times.first,
-            scheduledAt: at,
-          ),
-        );
-    await _gateway.schedule(cheerId: id, text: phrase.text, at: at);
-  });
+  /// 설정을 바꾼 뒤 부른다. 발송 전 예약을 버리고 다시 예약한다.
+  ///
+  /// [slot]을 넘기면 그 시간대의 예약만 바꾼다.
+  Future<void> reschedule({TimeSlot? slot}) => _runInOrder(
+    () => _sync(discard: slot == null ? TimeSlot.values : [slot]),
+  );
 
   /// 앱 실행과 복귀가 겹쳐도 중복 예약하지 않도록 한 번에 하나씩 실행한다.
   Future<void> _runInOrder(Future<void> Function() action) {
@@ -61,7 +50,7 @@ class CheerScheduler {
     return result;
   }
 
-  Future<void> _sync({required bool discardScheduled}) async {
+  Future<void> _sync({List<TimeSlot> discard = const []}) async {
     final phrases = await _loadPhrases();
     final now = _now();
 
@@ -72,10 +61,13 @@ class CheerScheduler {
                 t.scheduledAt.isSmallerOrEqualValue(now),
           ))
           .write(const CheersCompanion(status: Value(CheerStatus.sent)));
-      if (discardScheduled) {
-        await (_db.delete(
-          _db.cheers,
-        )..where((t) => t.status.equalsValue(CheerStatus.scheduled))).go();
+      if (discard.isNotEmpty) {
+        await (_db.delete(_db.cheers)..where(
+              (t) =>
+                  t.status.equalsValue(CheerStatus.scheduled) &
+                  t.slot.isInValues(discard),
+            ))
+            .go();
       }
       await _fill(phrases, now);
     });
@@ -140,21 +132,36 @@ class CheerScheduler {
   }
 
   Future<void> _applyToDevice(List<CheerPhrase> phrases) async {
-    final cheers = await _db.select(_db.cheers).get();
+    final cheers = await (_db.select(
+      _db.cheers,
+    )..orderBy([(t) => OrderingTerm(expression: t.scheduledAt)])).get();
 
     // DB에서 지운 예약만 취소한다. sent 응원은 알림이 늦어져 아직 기기에
     // 남아 있을 수 있으므로 취소하지 않는다.
-    final knownIds = {for (final c in cheers) c.id};
-    for (final id in await _gateway.pendingCheerIds()) {
-      if (!knownIds.contains(id)) await _gateway.cancel(id);
+    final pending = await _gateway.pendingCheerIds();
+    final removed = pending.difference({for (final c in cheers) c.id});
+    if (removed.isNotEmpty && removed.length == pending.length) {
+      await _gateway.cancelAllPending(); // 하나씩 취소하는 것보다 훨씬 빠르다.
+    } else {
+      for (final id in removed) {
+        await _gateway.cancel(id);
+      }
     }
 
-    // 앱 강제 종료나 백업 복원 후에는 기기의 알람이 사라졌는데도 예약 목록에는
-    // 남아 있을 수 있다. 그래서 목록을 믿지 않고 매번 전부 다시 등록한다.
+    // 알림 하나를 등록하는 비용이 커서 기기에 없는 것만 등록한다. 도중에 앱이
+    // 종료되어도 가까운 알림은 오도록 이른 시각부터 등록한다.
+    final now = _now();
+    final upcoming = [
+      for (final c in cheers)
+        if (c.status == CheerStatus.scheduled && c.scheduledAt.isAfter(now)) c,
+    ];
+    final registered = await _gateway.registeredCheerIds([
+      for (final c in upcoming) c.id,
+    ]);
     final textById = {for (final p in phrases) p.id: p.text};
-    for (final c in cheers) {
+    for (final c in upcoming) {
       final text = textById[c.phraseId];
-      if (c.status != CheerStatus.scheduled || text == null) continue;
+      if (text == null || registered.contains(c.id)) continue;
       if (!c.scheduledAt.isAfter(_now())) continue;
       await _gateway.schedule(cheerId: c.id, text: text, at: c.scheduledAt);
     }

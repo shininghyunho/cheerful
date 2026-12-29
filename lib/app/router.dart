@@ -19,7 +19,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: AppRoutes.home,
-        builder: (context, state) => const HomeScreen(),
+        builder: (context, state) => const StartScreen(),
       ),
       GoRoute(
         path: AppRoutes.history,
