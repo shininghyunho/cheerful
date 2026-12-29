@@ -22,6 +22,7 @@ lib/
   notifications/ 알림 예약
   features/     기능별 폴더 (onboarding, home, cheer, history, settings)
 assets/content/ 응원 문구 JSON
+assets/images/  캐릭터와 응원 그림 (SVG, 외부 자료 없이 직접 제작)
 test/           테스트
 ```
 
