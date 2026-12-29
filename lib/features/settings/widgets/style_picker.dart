@@ -34,16 +34,16 @@ class StylePicker extends StatelessWidget {
   }
 
   static String _label(CheerStyle style) => switch (style) {
-    CheerStyle.work => '업무 동기부여',
-    CheerStyle.family => '가족 생각',
-    CheerStyle.comfort => '따뜻한 위로',
-    CheerStyle.friend => '장난스러운 친구',
+    CheerStyle.comfort => '응원의 말',
+    CheerStyle.advice => '현실적인 조언',
+    CheerStyle.wakeup => '각성하는 말',
+    CheerStyle.quote => '명언',
   };
 
   static String _description(CheerStyle style) => switch (style) {
-    CheerStyle.work => '목표를 이루도록 힘을 주는 응원',
-    CheerStyle.family => '소중한 사람을 떠올리게 하는 응원',
-    CheerStyle.comfort => '지친 마음에 공감하는 응원',
-    CheerStyle.friend => '가볍고 유쾌한 응원',
+    CheerStyle.comfort => '따뜻하고 부담 없는 위로',
+    CheerStyle.advice => '냉정하지만 바로 써먹을 수 있는 조언',
+    CheerStyle.wakeup => '정신이 번쩍 들게 하는 따끔한 말',
+    CheerStyle.quote => '짧고 오래 남는 문장',
   };
 }

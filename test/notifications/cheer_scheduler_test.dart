@@ -62,7 +62,7 @@ void main() {
   });
 
   test('시간대별로 90개씩, 모두 미래 시각에 30일 안에 겹치지 않는 문구로 예약한다', () async {
-    await setStyle(CheerStyle.work);
+    await setStyle(CheerStyle.advice);
     await scheduler.sync();
 
     final all = await cheers(CheerStatus.scheduled);
@@ -90,13 +90,13 @@ void main() {
   });
 
   test('여러 번 겹쳐 불러도 중복 예약하지 않는다', () async {
-    await setStyle(CheerStyle.work);
+    await setStyle(CheerStyle.advice);
     await Future.wait([scheduler.sync(), scheduler.sync(), scheduler.sync()]);
     expect(await cheers(), hasLength(270));
   });
 
   test('시간이 지나면 지난 예약은 sent가 되고 빈 날짜가 채워진다', () async {
-    await setStyle(CheerStyle.work);
+    await setStyle(CheerStyle.advice);
     await scheduler.sync();
     now = DateTime(2027, 1, 1, 12);
     await scheduler.sync();
@@ -108,13 +108,13 @@ void main() {
   });
 
   test('설정을 바꾸면 발송 전 예약만 새 설정으로 바뀐다', () async {
-    await setStyle(CheerStyle.work);
+    await setStyle(CheerStyle.advice);
     await scheduler.sync();
     now = DateTime(2026, 12, 30, 16); // 오늘 오후 응원을 받은 뒤
     gateway.scheduled.removeWhere((_, at) => !at.isAfter(now));
     gateway.pending.retainAll(gateway.scheduled.keys);
 
-    await setStyle(CheerStyle.family);
+    await setStyle(CheerStyle.quote);
     await (db.update(db.notificationSettings)
           ..where((t) => t.slot.equalsValue(TimeSlot.morning)))
         .write(const NotificationSettingsCompanion(enabled: Value(false)));
@@ -126,10 +126,10 @@ void main() {
     await scheduler.reschedule();
 
     final sent = (await cheers(CheerStatus.sent)).single;
-    expect(sent.phraseId, startsWith('work'));
+    expect(sent.phraseId, startsWith('advice'));
 
     final next = await cheers(CheerStatus.scheduled);
-    expect(next.every((c) => c.phraseId.startsWith('family')), isTrue);
+    expect(next.every((c) => c.phraseId.startsWith('quote')), isTrue);
     expect(next.any((c) => c.slot == TimeSlot.morning), isFalse);
     // 오늘 오후 응원을 이미 받았어도 새 시간 18:00이 남았으므로 오늘부터 보낸다.
     final afternoons = [
@@ -145,7 +145,7 @@ void main() {
   });
 
   test('이미 지난 시간으로 바꾸면 내일부터 보낸다', () async {
-    await setStyle(CheerStyle.work);
+    await setStyle(CheerStyle.advice);
     await scheduler.sync();
     now = DateTime(2026, 12, 30, 16);
     await (db.update(
@@ -163,7 +163,7 @@ void main() {
   });
 
   test('한 시간대만 바꾸면 다른 시간대의 예약은 그대로다', () async {
-    await setStyle(CheerStyle.work);
+    await setStyle(CheerStyle.advice);
     await scheduler.sync();
     Future<Set<Cheer>> others() async => {
       for (final c in await cheers())
@@ -189,7 +189,7 @@ void main() {
   });
 
   test('기기에서 알람이 사라져도 다음 실행 때 다시 등록한다', () async {
-    await setStyle(CheerStyle.work);
+    await setStyle(CheerStyle.advice);
     await scheduler.sync();
     gateway.scheduled.clear();
     await scheduler.sync();
@@ -197,7 +197,7 @@ void main() {
   });
 
   test('이미 등록된 알림은 다시 등록하지 않는다', () async {
-    await setStyle(CheerStyle.work);
+    await setStyle(CheerStyle.advice);
     await scheduler.sync();
     expect(gateway.scheduleCalls, 270);
     await scheduler.sync();
@@ -205,7 +205,7 @@ void main() {
   });
 
   test('설정을 바꿔도 늦어지고 있는 알림은 취소하지 않는다', () async {
-    await setStyle(CheerStyle.work);
+    await setStyle(CheerStyle.advice);
     await scheduler.sync();
     now = DateTime(2026, 12, 30, 15, 1);
     await scheduler.reschedule();
@@ -222,7 +222,7 @@ void main() {
       loadPhrases: () async => fail ? throw StateError('실패') : phrases,
       now: () => now,
     );
-    await setStyle(CheerStyle.work);
+    await setStyle(CheerStyle.advice);
     await expectLater(flaky.sync(), throwsStateError);
     fail = false;
     await flaky.sync();

@@ -23,7 +23,7 @@ void main() {
         .into(db.cheers)
         .insert(
           CheersCompanion.insert(
-            phraseId: 'work-001',
+            phraseId: 'advice-001',
             slot: TimeSlot.morning,
             scheduledAt: DateTime(2026, 12, 1, 8),
           ),
