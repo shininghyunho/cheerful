@@ -131,13 +131,35 @@ void main() {
     final next = await cheers(CheerStatus.scheduled);
     expect(next.every((c) => c.phraseId.startsWith('family')), isTrue);
     expect(next.any((c) => c.slot == TimeSlot.morning), isFalse);
-    // 오늘 오후 응원은 이미 받았으므로 새 시간 18:00에는 내일부터 보낸다.
+    // 오늘 오후 응원을 이미 받았어도 새 시간 18:00이 남았으므로 오늘부터 보낸다.
     final afternoons = [
       for (final c in next)
         if (c.slot == TimeSlot.afternoon) c.scheduledAt,
     ]..sort();
-    expect(afternoons.first, DateTime(2026, 12, 31, 18));
+    expect(afternoons.first, DateTime(2026, 12, 30, 18));
     await expectDeviceMatchesDb();
+
+    // 앱을 다시 열어도 오늘 응원이 더 늘어나지 않는다.
+    await scheduler.sync();
+    expect(await cheers(CheerStatus.scheduled), hasLength(next.length));
+  });
+
+  test('이미 지난 시간으로 바꾸면 내일부터 보낸다', () async {
+    await setStyle(CheerStyle.work);
+    await scheduler.sync();
+    now = DateTime(2026, 12, 30, 16);
+    await (db.update(
+      db.notificationSettings,
+    )..where((t) => t.slot.equalsValue(TimeSlot.afternoon))).write(
+      const NotificationSettingsCompanion(minuteOfDay: Value(14 * 60)),
+    );
+    await scheduler.reschedule(slot: TimeSlot.afternoon);
+
+    final afternoons = [
+      for (final c in await cheers(CheerStatus.scheduled))
+        if (c.slot == TimeSlot.afternoon) c.scheduledAt,
+    ]..sort();
+    expect(afternoons.first, DateTime(2026, 12, 31, 14));
   });
 
   test('한 시간대만 바꾸면 다른 시간대의 예약은 그대로다', () async {
