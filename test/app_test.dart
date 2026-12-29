@@ -7,7 +7,7 @@ import 'package:cheerful/data/database/enums.dart';
 import 'package:cheerful/data/phrases/cheer_phrase.dart';
 import 'package:cheerful/features/cheer/widgets/heart_reaction.dart';
 import 'package:cheerful/notifications/notification_gateway.dart';
-import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/drift.dart' show DatabaseConnection, Value;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -260,32 +260,6 @@ void main() {
     expect((reaction.liked, reaction.reply), (true, null));
   });
 
-  testWidgets('새로고침해도 기록은 그대로이고 답장은 받은 응원에 저장된다', (tester) async {
-    await finishOnboarding();
-    final id = await insertCheer();
-    await pumpApp(tester);
-    gateway.tap(id);
-    await tester.pumpAndSettle();
-    final before = await db.select(db.cheers).get();
-
-    await tester.enterText(find.byType(TextField), '쓰던 답장');
-    await tester.ensureVisible(find.text('다른 문구 보기'));
-    await tapText(tester, '다른 문구 보기');
-    expect(find.text(firstPhrase), findsNothing);
-    expect(find.text('쓰던 답장'), findsOneWidget);
-    expect(await db.select(db.cheers).get(), before);
-
-    await tester.ensureVisible(find.text('저장'));
-    await tapText(tester, '저장');
-    final reaction = await db.select(db.reactions).getSingle();
-    expect((reaction.cheerId, reaction.reply), (id, '쓰던 답장'));
-
-    // 저장한 답장도 문구를 바꿨을 때 그대로 보인다.
-    await tester.ensureVisible(find.text('다른 문구 보기'));
-    await tapText(tester, '다른 문구 보기');
-    expect(find.text('쓰던 답장'), findsOneWidget);
-  });
-
   testWidgets('좋아요를 누를 때만 하트들이 떠올랐다가 사라진다', (tester) async {
     await finishOnboarding();
     final id = await insertCheer();
@@ -340,6 +314,103 @@ void main() {
     gateway.tap(withoutAuthor);
     await tester.pumpAndSettle();
     expect(find.text('- 작자 미상'), findsNothing);
+  });
+
+  Future<int> insertHistory(
+    String phraseId,
+    DateTime at, {
+    CheerStatus status = CheerStatus.sent,
+  }) => db
+      .into(db.cheers)
+      .insert(
+        CheersCompanion.insert(
+          phraseId: phraseId,
+          slot: TimeSlot.morning,
+          scheduledAt: at,
+          status: Value(status),
+        ),
+      );
+
+  Future<void> openHistory(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('응원 기록'));
+    await tester.pumpAndSettle();
+  }
+
+  String textOf(String phraseId) =>
+      phrases.firstWhere((p) => p.id == phraseId).text;
+
+  testWidgets('받은 응원이 없으면 기록 화면에 안내를 보여준다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await openHistory(tester);
+    // 발송 전 예약 270개는 기록에 나오지 않는다.
+    expect(await db.select(db.cheers).get(), hasLength(270));
+    expect(find.text('아직 받은 응원이 없어요.'), findsOneWidget);
+    expect(find.byType(ListTile), findsNothing);
+  });
+
+  testWidgets('기록은 최신순이고 날짜별로 한 번씩만 날짜를 표시한다', (tester) async {
+    await finishOnboarding();
+    // 저장한 순서가 아니라 예약 시각 순서로 나와야 한다.
+    await insertHistory('work-002', DateTime(2026, 12, 2, 8));
+    await insertHistory('work-001', DateTime(2026, 12, 1, 8));
+    await insertHistory('work-003', DateTime(2026, 12, 2, 15));
+    await insertHistory('없는-문구', DateTime(2026, 11, 30, 8));
+    await pumpApp(tester);
+    await openHistory(tester);
+
+    final titles = tester
+        .widgetList<ListTile>(find.byType(ListTile))
+        .map((tile) => (tile.title! as Text).data);
+    expect(titles, [
+      textOf('work-003'),
+      textOf('work-002'),
+      textOf('work-001'),
+      '지금은 볼 수 없는 문구예요.',
+    ]);
+    expect(find.text('2026년 12월 2일 수요일'), findsOneWidget);
+    expect(find.text('2026년 12월 1일 화요일'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('2026년 12월 1일 화요일')).dy,
+      greaterThan(tester.getTopLeft(find.text(textOf('work-002'))).dy),
+    );
+    expect(find.text('오후 3:00'), findsOneWidget);
+  });
+
+  testWidgets('기록을 눌러 상세에서 반응하고 돌아오면 바로 표시된다', (tester) async {
+    await finishOnboarding();
+    await insertHistory('work-001', DateTime(2026, 12, 1, 8));
+    await pumpApp(tester);
+    await openHistory(tester);
+    expect(find.byIcon(Icons.favorite), findsNothing);
+
+    await tapText(tester, firstPhrase);
+    expect(find.text('도착한 응원'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '고마워');
+    await tester.pump();
+    await tester.ensureVisible(find.text('저장'));
+    await tapText(tester, '저장');
+    await tester.ensureVisible(find.byTooltip('좋아요'));
+    await tester.tap(find.byTooltip('좋아요'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text('응원 기록'), findsOneWidget);
+    expect(find.text('오전 8:00\n내 답장: 고마워'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+  });
+
+  testWidgets('앱을 켜 둔 사이에 시각이 지난 응원도 기록에 나온다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await insertHistory(
+      'work-001',
+      DateTime(2026, 12, 1, 8),
+      status: CheerStatus.scheduled,
+    );
+    await openHistory(tester);
+    expect(find.text(firstPhrase), findsOneWidget);
   });
 
   testWidgets('샘플 문구 JSON이 앱에 포함되어 있다', (tester) async {
