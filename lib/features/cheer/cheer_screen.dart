@@ -57,7 +57,7 @@ class _CheerDetail extends StatelessWidget {
         top: false,
         child: Column(
           children: [
-            CheerImage(style: phrase.style),
+            CheerImage(style: phrase.style, cheerId: cheerId),
             const SizedBox(height: 32),
             Text(
               phrase.text,

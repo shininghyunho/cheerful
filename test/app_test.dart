@@ -11,6 +11,7 @@ import 'package:drift/drift.dart' show DatabaseConnection, Value;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -55,6 +56,12 @@ void main() {
   Future<void> tapText(WidgetTester tester, String text) async {
     await tester.tap(find.text(text));
     await tester.pumpAndSettle();
+  }
+
+  /// 화면에 표시된 SVG 그림의 파일 경로.
+  String shownImage(WidgetTester tester) {
+    final picture = tester.widget<SvgPicture>(find.byType(SvgPicture));
+    return (picture.bytesLoader as SvgAssetLoader).assetName;
   }
 
   Future<void> finishOnboarding() => db
@@ -433,7 +440,7 @@ void main() {
   testWidgets('레벨이 오르면 캐릭터 외형이 바뀐다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);
-    expect(find.byIcon(Icons.egg), findsOneWidget);
+    expect(shownImage(tester), 'assets/images/character/level_1.svg');
 
     Future<void> grant(int amount) async {
       await db
@@ -449,14 +456,55 @@ void main() {
     }
 
     await grant(100);
-    expect(find.byIcon(Icons.cruelty_free), findsOneWidget);
+    expect(shownImage(tester), 'assets/images/character/level_2.svg');
     expect(find.text('레벨 2'), findsOneWidget);
     expect(find.text('경험치 100 / 400'), findsOneWidget);
 
     await grant(300);
-    expect(find.byIcon(Icons.emoji_nature), findsOneWidget);
+    expect(shownImage(tester), 'assets/images/character/level_3.svg');
     expect(find.text('레벨 3'), findsOneWidget);
     expect(find.text('경험치 400 · 최고 레벨'), findsOneWidget);
+  });
+
+  testWidgets('응원마다 스타일에 맞는 그림 3장을 돌려 쓰고, 다시 열면 같은 그림이다', (tester) async {
+    await finishOnboarding();
+    final ids = [for (var i = 0; i < 4; i++) await insertCheer('comfort-001')];
+    await pumpApp(tester);
+
+    Future<String> openAndClose(int id) async {
+      gateway.tap(id);
+      await tester.pumpAndSettle();
+      final image = shownImage(tester);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      return image;
+    }
+
+    final images = [for (final id in ids) await openAndClose(id)];
+    expect(images.take(3).toSet(), {
+      'assets/images/cheer/comfort_1.svg',
+      'assets/images/cheer/comfort_2.svg',
+      'assets/images/cheer/comfort_3.svg',
+    });
+    expect(images[3], images[0]);
+    expect(await openAndClose(ids[1]), images[1]);
+  });
+
+  testWidgets('모든 그림이 앱에 포함되어 있고 SVG로 읽힌다', (tester) async {
+    final sizes = {
+      for (var level = 1; level <= 3; level++)
+        'assets/images/character/level_$level.svg': const Size(200, 200),
+      for (final style in CheerStyle.values)
+        for (var number = 1; number <= 3; number++)
+          'assets/images/cheer/${style.name}_$number.svg': const Size(360, 200),
+    };
+    await tester.runAsync(() async {
+      for (final MapEntry(key: path, value: size) in sizes.entries) {
+        final info = await vg.loadPicture(SvgAssetLoader(path), null);
+        expect(info.size, size, reason: path);
+        info.picture.dispose();
+      }
+    });
   });
 
   testWidgets('샘플 문구 JSON이 앱에 포함되어 있다', (tester) async {
