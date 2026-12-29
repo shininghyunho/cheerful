@@ -1,0 +1,70 @@
+import 'package:drift/drift.dart';
+
+import 'enums.dart';
+
+/// 사용자 설정. 항상 최대 한 행만 있으며, 행이 없으면 온보딩 전이다.
+@DataClassName('UserSetting')
+class UserSettings extends Table {
+  // SQLite는 정수 기본 키의 DEFAULT를 무시하고 번호를 자동으로 매긴다.
+  // 그래서 DB 기본값이 아니라 앱에서 항상 1을 넣는다.
+  IntColumn get id => integer()
+      .clientDefault(() => 1)
+      .check(const CustomExpression<bool>('id = 1'))();
+  TextColumn get style => textEnum<CheerStyle>()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 시간대별 알림 설정. DB를 처음 만들 때 기본값 3행이 들어간다.
+@DataClassName('NotificationSetting')
+class NotificationSettings extends Table {
+  TextColumn get slot => textEnum<TimeSlot>()();
+
+  /// 자정부터 지난 분. 예: 08:00은 480.
+  IntColumn get minuteOfDay => integer().check(
+    const CustomExpression<bool>('minute_of_day BETWEEN 0 AND 1439'),
+  )();
+  BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {slot};
+}
+
+/// 알림으로 예약했거나 받은 응원.
+@DataClassName('Cheer')
+@TableIndex(
+  name: 'cheers_status_scheduled_at',
+  columns: {#status, #scheduledAt},
+)
+class Cheers extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// 문구 JSON의 `id`.
+  TextColumn get phraseId => text()();
+  TextColumn get slot => textEnum<TimeSlot>()();
+  DateTimeColumn get scheduledAt => dateTime()();
+  TextColumn get status => textEnum<CheerStatus>().withDefault(
+    Constant(CheerStatus.scheduled.name),
+  )();
+}
+
+/// 응원에 대한 반응. 응원 하나에 한 행만 있다.
+@DataClassName('Reaction')
+class Reactions extends Table {
+  IntColumn get cheerId => integer().references(Cheers, #id)();
+  BoolColumn get liked => boolean().withDefault(const Constant(false))();
+  TextColumn get reply => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {cheerId};
+}
+
+/// 경험치 지급 내역. 응원 ID의 UNIQUE 제약으로 중복 지급을 막는다.
+@DataClassName('XpGrant')
+class XpGrants extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get cheerId => integer().unique().references(Cheers, #id)();
+  IntColumn get amount => integer()();
+  DateTimeColumn get grantedAt => dateTime()();
+}

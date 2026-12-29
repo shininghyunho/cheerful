@@ -1,0 +1,152 @@
+import 'dart:math';
+
+import 'package:cheerful/data/database/app_database.dart';
+import 'package:cheerful/data/database/enums.dart';
+import 'package:cheerful/data/phrases/cheer_phrase.dart';
+import 'package:cheerful/notifications/cheer_scheduler.dart';
+import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../fake_notification_gateway.dart';
+
+void main() {
+  late AppDatabase db;
+  late FakeNotificationGateway gateway;
+  late CheerScheduler scheduler;
+  late DateTime now;
+
+  final phrases = [
+    for (final style in CheerStyle.values)
+      for (var i = 0; i < 100; i++)
+        CheerPhrase(
+          id: '${style.name}-$i',
+          style: style,
+          times: TimeSlot.values.toSet(),
+          text: '문구 $i',
+        ),
+  ];
+
+  Future<void> setStyle(CheerStyle style) => db
+      .into(db.userSettings)
+      .insertOnConflictUpdate(UserSettingsCompanion.insert(style: style));
+
+  Future<List<Cheer>> cheers([CheerStatus? status]) async => [
+    for (final c in await db.select(db.cheers).get())
+      if (status == null || c.status == status) c,
+  ];
+
+  Future<void> expectDeviceMatchesDb() async => expect(gateway.scheduled, {
+    for (final c in await cheers(CheerStatus.scheduled)) c.id: c.scheduledAt,
+  });
+
+  setUp(() {
+    now = DateTime(2026, 12, 30, 12);
+    db = AppDatabase(NativeDatabase.memory());
+    gateway = FakeNotificationGateway();
+    scheduler = CheerScheduler(
+      db: db,
+      gateway: gateway,
+      loadPhrases: () async => phrases,
+      now: () => now,
+      random: Random(1),
+    );
+  });
+  tearDown(() => db.close());
+
+  test('온보딩 전에는 예약하지 않는다', () async {
+    await scheduler.sync();
+    expect(await cheers(), isEmpty);
+    expect(gateway.scheduled, isEmpty);
+  });
+
+  test('시간대별로 14개씩, 모두 미래 시각에 서로 다른 문구로 예약한다', () async {
+    await setStyle(CheerStyle.work);
+    await scheduler.sync();
+
+    final all = await cheers(CheerStatus.scheduled);
+    for (final slot in TimeSlot.values) {
+      expect(all.where((c) => c.slot == slot), hasLength(14));
+    }
+    expect(all.every((c) => c.scheduledAt.isAfter(now)), isTrue);
+    expect({for (final c in all) c.phraseId}, hasLength(42));
+    // 정오에 예약했으므로 오늘 아침은 건너뛰고 오늘 오후부터 시작한다.
+    final times = [for (final c in all) c.scheduledAt]..sort();
+    expect(times.first, DateTime(2026, 12, 30, 15));
+    expect(times.last, DateTime(2027, 1, 13, 8));
+    await expectDeviceMatchesDb();
+  });
+
+  test('여러 번 겹쳐 불러도 중복 예약하지 않는다', () async {
+    await setStyle(CheerStyle.work);
+    await Future.wait([scheduler.sync(), scheduler.sync(), scheduler.sync()]);
+    expect(await cheers(), hasLength(42));
+  });
+
+  test('시간이 지나면 지난 예약은 sent가 되고 빈 날짜가 채워진다', () async {
+    await setStyle(CheerStyle.work);
+    await scheduler.sync();
+    now = DateTime(2027, 1, 1, 12);
+    await scheduler.sync();
+
+    expect(await cheers(CheerStatus.sent), hasLength(6));
+    expect(await cheers(CheerStatus.scheduled), hasLength(42));
+    // 늦게 울릴 수 있으므로 sent가 된 알림도 기기에서 취소하지 않는다.
+    expect(gateway.scheduled, hasLength(48));
+  });
+
+  test('설정을 바꾸면 발송 전 예약만 새 설정으로 바뀐다', () async {
+    await setStyle(CheerStyle.work);
+    await scheduler.sync();
+    now = DateTime(2026, 12, 30, 16); // 오늘 오후 응원을 받은 뒤
+    gateway.scheduled.removeWhere((_, at) => !at.isAfter(now));
+
+    await setStyle(CheerStyle.family);
+    await (db.update(db.notificationSettings)
+          ..where((t) => t.slot.equalsValue(TimeSlot.morning)))
+        .write(const NotificationSettingsCompanion(enabled: Value(false)));
+    await (db.update(
+      db.notificationSettings,
+    )..where((t) => t.slot.equalsValue(TimeSlot.afternoon))).write(
+      const NotificationSettingsCompanion(minuteOfDay: Value(18 * 60)),
+    );
+    await scheduler.reschedule();
+
+    final sent = (await cheers(CheerStatus.sent)).single;
+    expect(sent.phraseId, startsWith('work'));
+
+    final next = await cheers(CheerStatus.scheduled);
+    expect(next.every((c) => c.phraseId.startsWith('family')), isTrue);
+    expect(next.any((c) => c.slot == TimeSlot.morning), isFalse);
+    // 오늘 오후 응원은 이미 받았으므로 새 시간 18:00에는 내일부터 보낸다.
+    final afternoons = [
+      for (final c in next)
+        if (c.slot == TimeSlot.afternoon) c.scheduledAt,
+    ]..sort();
+    expect(afternoons.first, DateTime(2026, 12, 31, 18));
+    await expectDeviceMatchesDb();
+  });
+
+  test('기기에서 알람이 사라져도 다음 실행 때 다시 등록한다', () async {
+    await setStyle(CheerStyle.work);
+    await scheduler.sync();
+    gateway.scheduled.clear();
+    await scheduler.sync();
+    await expectDeviceMatchesDb();
+  });
+
+  test('한 번 실패해도 다음 실행은 정상 동작한다', () async {
+    var fail = true;
+    final flaky = CheerScheduler(
+      db: db,
+      gateway: gateway,
+      loadPhrases: () async => fail ? throw StateError('실패') : phrases,
+      now: () => now,
+    );
+    await setStyle(CheerStyle.work);
+    await expectLater(flaky.sync(), throwsStateError);
+    fail = false;
+    await flaky.sync();
+    expect(await cheers(), hasLength(42));
+  });
+}
