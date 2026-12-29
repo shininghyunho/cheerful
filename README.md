@@ -20,7 +20,7 @@ lib/
   app/          앱 전체 설정 (테마, 화면 이동)
   data/         로컬 DB, 응원 문구
   notifications/ 알림 예약
-  features/     기능별 폴더 (home, cheer, history, settings)
+  features/     기능별 폴더 (onboarding, home, cheer, history, settings)
 assets/content/ 응원 문구 JSON
 test/           테스트
 ```

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -12,6 +13,11 @@ abstract interface class NotificationGateway {
 
   Future<bool> requestPermission();
 
+  Future<bool> areNotificationsEnabled();
+
+  /// 기기 설정에서 이 앱의 알림 화면을 연다.
+  Future<void> openSystemSettings();
+
   /// 같은 [cheerId]로 다시 부르면 기존 예약을 대체한다.
   Future<void> schedule({
     required int cheerId,
@@ -19,12 +25,22 @@ abstract interface class NotificationGateway {
     required DateTime at,
   });
 
+  /// 알림 패키지가 저장해 둔 예약 목록. 앱을 강제 종료하면 기기의 알람은
+  /// 사라지지만 이 목록에는 남는다.
   Future<Set<int>> pendingCheerIds();
 
+  /// [cheerIds] 중 기기에 알람이 실제로 등록되어 있는 것.
+  Future<Set<int>> registeredCheerIds(List<int> cheerIds);
+
   Future<void> cancel(int cheerId);
+
+  /// 아직 울리지 않은 예약을 모두 취소한다.
+  Future<void> cancelAllPending();
 }
 
 class LocalNotificationGateway implements NotificationGateway {
+  static const _alarms = MethodChannel('cheerful/alarms');
+
   final _plugin = FlutterLocalNotificationsPlugin();
 
   @override
@@ -47,14 +63,20 @@ class LocalNotificationGateway implements NotificationGateway {
     return int.tryParse(details.notificationResponse?.payload ?? '');
   }
 
+  AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _plugin.resolvePlatformSpecificImplementation();
+
   @override
   Future<bool> requestPermission() async =>
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >()
-          ?.requestNotificationsPermission() ??
-      false;
+      await _android?.requestNotificationsPermission() ?? false;
+
+  @override
+  Future<bool> areNotificationsEnabled() async =>
+      await _android?.areNotificationsEnabled() ?? false;
+
+  @override
+  Future<void> openSystemSettings() async =>
+      _android?.openAppNotificationSettings();
 
   @override
   Future<void> schedule({
@@ -89,7 +111,15 @@ class LocalNotificationGateway implements NotificationGateway {
   };
 
   @override
+  Future<Set<int>> registeredCheerIds(List<int> cheerIds) async => {
+    ...?await _alarms.invokeListMethod<int>('registered', cheerIds),
+  };
+
+  @override
   Future<void> cancel(int cheerId) => _plugin.cancel(id: cheerId);
+
+  @override
+  Future<void> cancelAllPending() => _plugin.cancelAllPendingNotifications();
 }
 
 final notificationGatewayProvider = Provider<NotificationGateway>(
