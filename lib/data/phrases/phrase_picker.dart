@@ -41,3 +41,20 @@ CheerPhrase pickPhrase({
     (a, b) => lastUsedAt[b.id]!.isBefore(lastUsedAt[a.id]!) ? b : a,
   );
 }
+
+/// 새로고침으로 보여줄, [currentId]가 아닌 문구를 랜덤으로 고른다. 고를 문구가 없으면 null.
+///
+/// 기록에 남지 않는 문구이므로 30일 규칙을 적용하지 않는다.
+CheerPhrase? pickOtherPhrase({
+  required List<CheerPhrase> phrases,
+  required CheerStyle style,
+  required TimeSlot slot,
+  required String currentId,
+  required Random random,
+}) {
+  final others = [
+    for (final p in phrases)
+      if (p.style == style && p.times.contains(slot) && p.id != currentId) p,
+  ];
+  return others.isEmpty ? null : others[random.nextInt(others.length)];
+}

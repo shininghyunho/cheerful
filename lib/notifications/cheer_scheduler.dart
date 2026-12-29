@@ -69,12 +69,16 @@ class CheerScheduler {
             ))
             .go();
       }
-      await _fill(phrases, now);
+      await _fill(phrases, now, changed: discard);
     });
     await _applyToDevice(phrases);
   }
 
-  Future<void> _fill(List<CheerPhrase> phrases, DateTime now) async {
+  Future<void> _fill(
+    List<CheerPhrase> phrases,
+    DateTime now, {
+    required List<TimeSlot> changed,
+  }) async {
     final setting = await _db.select(_db.userSettings).getSingleOrNull();
     if (setting == null) return; // 온보딩 전
 
@@ -82,7 +86,12 @@ class CheerScheduler {
     final existing = await (_db.select(
       _db.cheers,
     )..where((t) => t.scheduledAt.isBiggerOrEqualValue(today))).get();
-    final filled = {for (final c in existing) (_dateOf(c.scheduledAt), c.slot)};
+    // 설정을 바꾼 시간대는 오늘 이미 받았어도 새 시간이 남아 있으면 또 보낸다.
+    final filled = {
+      for (final c in existing)
+        if (c.status == CheerStatus.scheduled || !changed.contains(c.slot))
+          (_dateOf(c.scheduledAt), c.slot),
+    };
     final lastUsedAt = await _db.lastUsedAtByPhrase();
     final slots = await (_db.select(
       _db.notificationSettings,
@@ -106,7 +115,7 @@ class CheerScheduler {
           slot.minuteOfDay % 60,
         );
         if (!at.isAfter(now) || at.isAfter(end)) continue;
-        // 같은 날 같은 시간대의 응원은 하나만 보낸다.
+        // 이미 채워진 날짜와 시간대에는 중복으로 예약하지 않는다.
         if (!filled.add((_dateOf(at), slot.slot))) continue;
 
         final phrase = pickPhrase(

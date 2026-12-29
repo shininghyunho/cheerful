@@ -5,6 +5,7 @@ import 'package:cheerful/app/app.dart';
 import 'package:cheerful/data/database/app_database.dart';
 import 'package:cheerful/data/database/enums.dart';
 import 'package:cheerful/data/phrases/cheer_phrase.dart';
+import 'package:cheerful/features/cheer/widgets/heart_reaction.dart';
 import 'package:cheerful/notifications/notification_gateway.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -60,11 +61,11 @@ void main() {
       .into(db.userSettings)
       .insert(UserSettingsCompanion.insert(style: CheerStyle.work));
 
-  Future<int> insertCheer() => db
+  Future<int> insertCheer([String phraseId = 'work-001']) => db
       .into(db.cheers)
       .insert(
         CheersCompanion.insert(
-          phraseId: 'work-001',
+          phraseId: phraseId,
           slot: TimeSlot.morning,
           scheduledAt: DateTime(2026, 12, 1, 8),
         ),
@@ -209,6 +210,136 @@ void main() {
       isTrue,
     );
     expect(gateway.scheduled, {for (final c in cheers) c.id: c.scheduledAt});
+  });
+
+  testWidgets('좋아요와 답장이 저장되고 다시 열었을 때 표시된다', (tester) async {
+    await finishOnboarding();
+    final id = await insertCheer();
+    await pumpApp(tester);
+    gateway.tap(id);
+    await tester.pumpAndSettle();
+
+    // 빈 답장은 저장할 수 없다.
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.pump();
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+
+    // 50자를 넘는 글자는 입력되지 않는다.
+    await tester.enterText(find.byType(TextField), '가' * 60);
+    await tester.pump();
+    expect(find.text('가' * 50), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), ' 고마워 ');
+    await tester.pump();
+    await tester.ensureVisible(find.text('저장'));
+    await tapText(tester, '저장');
+    await tester.ensureVisible(find.byTooltip('좋아요'));
+    await tester.tap(find.byTooltip('좋아요'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    gateway.tap(id);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('좋아요 취소'), findsOneWidget);
+    expect(find.text('고마워'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+
+    // 답장을 비워 저장하면 지워지고 좋아요는 남는다.
+    await tester.ensureVisible(find.byTooltip('답장 수정'));
+    await tester.tap(find.byTooltip('답장 수정'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    await tester.ensureVisible(find.text('저장'));
+    await tapText(tester, '저장');
+    final reaction = await db.select(db.reactions).getSingle();
+    expect((reaction.liked, reaction.reply), (true, null));
+  });
+
+  testWidgets('새로고침해도 기록은 그대로이고 답장은 받은 응원에 저장된다', (tester) async {
+    await finishOnboarding();
+    final id = await insertCheer();
+    await pumpApp(tester);
+    gateway.tap(id);
+    await tester.pumpAndSettle();
+    final before = await db.select(db.cheers).get();
+
+    await tester.enterText(find.byType(TextField), '쓰던 답장');
+    await tester.ensureVisible(find.text('다른 문구 보기'));
+    await tapText(tester, '다른 문구 보기');
+    expect(find.text(firstPhrase), findsNothing);
+    expect(find.text('쓰던 답장'), findsOneWidget);
+    expect(await db.select(db.cheers).get(), before);
+
+    await tester.ensureVisible(find.text('저장'));
+    await tapText(tester, '저장');
+    final reaction = await db.select(db.reactions).getSingle();
+    expect((reaction.cheerId, reaction.reply), (id, '쓰던 답장'));
+
+    // 저장한 답장도 문구를 바꿨을 때 그대로 보인다.
+    await tester.ensureVisible(find.text('다른 문구 보기'));
+    await tapText(tester, '다른 문구 보기');
+    expect(find.text('쓰던 답장'), findsOneWidget);
+  });
+
+  testWidgets('좋아요를 누를 때만 하트들이 떠올랐다가 사라진다', (tester) async {
+    await finishOnboarding();
+    final id = await insertCheer();
+    await pumpApp(tester);
+    gateway.tap(id);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byTooltip('좋아요'));
+    await tester.tap(find.byTooltip('좋아요'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(FloatingHearts), findsOneWidget);
+
+    // 하트가 떠 있는 동안에도 취소할 수 있고, 취소할 때는 새로 나오지 않는다.
+    await tester.tap(find.byTooltip('좋아요 취소'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byTooltip('좋아요'), findsOneWidget);
+    expect(find.byType(FloatingHearts), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingHearts), findsNothing);
+  });
+
+  testWidgets('하트가 떠 있을 때 화면을 나가도 오류가 없다', (tester) async {
+    await finishOnboarding();
+    final id = await insertCheer();
+    await pumpApp(tester);
+    gateway.tap(id);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('좋아요'));
+    await tester.tap(find.byTooltip('좋아요'));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('정해둔 시간에 응원을 보내드릴게요.'), findsOneWidget);
+  });
+
+  testWidgets('작자가 있는 문구에만 작자를 표시한다', (tester) async {
+    await finishOnboarding();
+    final withAuthor = await insertCheer('work-006');
+    final withoutAuthor = await insertCheer();
+    await pumpApp(tester);
+
+    gateway.tap(withAuthor);
+    await tester.pumpAndSettle();
+    expect(find.text('- 작자 미상'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    gateway.tap(withoutAuthor);
+    await tester.pumpAndSettle();
+    expect(find.text('- 작자 미상'), findsNothing);
   });
 
   testWidgets('샘플 문구 JSON이 앱에 포함되어 있다', (tester) async {
