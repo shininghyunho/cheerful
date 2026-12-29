@@ -17,12 +17,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_notification_gateway.dart';
 
-const firstPhrase = '오늘 할 일 중 가장 작은 것부터 하나 끝내보자.'; // work-001
+const firstPhrase = '월급날 저축을 먼저 떼어놓지 않으면, 남는 돈은 거의 생기지 않는다.'; // advice-001
 
 void main() {
   // 위젯 테스트 안에서는 파일 읽기가 끝나지 않으므로 미리 읽어 둔다.
   final phrases = parsePhrases(
-    File('assets/content/cheers_sample.json').readAsStringSync(),
+    File('assets/content/cheers.json').readAsStringSync(),
   );
   late AppDatabase db;
   late FakeNotificationGateway gateway;
@@ -66,9 +66,9 @@ void main() {
 
   Future<void> finishOnboarding() => db
       .into(db.userSettings)
-      .insert(UserSettingsCompanion.insert(style: CheerStyle.work));
+      .insert(UserSettingsCompanion.insert(style: CheerStyle.advice));
 
-  Future<int> insertCheer([String phraseId = 'work-001']) => db
+  Future<int> insertCheer([String phraseId = 'advice-001']) => db
       .into(db.cheers)
       .insert(
         CheersCompanion.insert(
@@ -125,7 +125,7 @@ void main() {
     // 스타일을 고르기 전에는 넘어갈 수 없다.
     await tapText(tester, '다음');
     expect(find.text('어떤 응원을 받고 싶나요?'), findsOneWidget);
-    await tapText(tester, '따뜻한 위로');
+    await tapText(tester, '응원의 말');
     await tapText(tester, '다음');
 
     await tester.tap(find.byType(Switch).first);
@@ -157,7 +157,7 @@ void main() {
       ..grantOnRequest = false;
     await pumpApp(tester);
     await tapText(tester, '다음');
-    await tapText(tester, '업무 동기부여');
+    await tapText(tester, '현실적인 조언');
     await tapText(tester, '다음');
     await tapText(tester, '시작하기');
     expect(find.text('알림이 꺼져 있어요'), findsOneWidget);
@@ -187,9 +187,9 @@ void main() {
     await tester.tap(find.byTooltip('설정'));
     await tester.pumpAndSettle();
 
-    await tapText(tester, '장난스러운 친구');
+    await tapText(tester, '명언');
     var cheers = await db.select(db.cheers).get();
-    expect(cheers.every((c) => c.phraseId.startsWith('friend')), isTrue);
+    expect(cheers.every((c) => c.phraseId.startsWith('quote')), isTrue);
 
     await tester.ensureVisible(find.byType(Switch).last);
     await tester.pumpAndSettle();
@@ -308,7 +308,8 @@ void main() {
 
   testWidgets('작자가 있는 문구에만 작자를 표시한다', (tester) async {
     await finishOnboarding();
-    final withAuthor = await insertCheer('work-006');
+    final withAuthor = await insertCheer('quote-007');
+    final withPerson = await insertCheer('quote-001');
     final withoutAuthor = await insertCheer();
     await pumpApp(tester);
 
@@ -318,9 +319,15 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
+    gateway.tap(withPerson);
+    await tester.pumpAndSettle();
+    expect(find.text('- 소크라테스'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
     gateway.tap(withoutAuthor);
     await tester.pumpAndSettle();
-    expect(find.text('- 작자 미상'), findsNothing);
+    expect(find.textContaining('- '), findsNothing);
   });
 
   Future<int> insertHistory(
@@ -359,9 +366,9 @@ void main() {
   testWidgets('기록은 최신순이고 날짜별로 한 번씩만 날짜를 표시한다', (tester) async {
     await finishOnboarding();
     // 저장한 순서가 아니라 예약 시각 순서로 나와야 한다.
-    await insertHistory('work-002', DateTime(2026, 12, 2, 8));
-    await insertHistory('work-001', DateTime(2026, 12, 1, 8));
-    await insertHistory('work-003', DateTime(2026, 12, 2, 15));
+    await insertHistory('advice-002', DateTime(2026, 12, 2, 8));
+    await insertHistory('advice-001', DateTime(2026, 12, 1, 8));
+    await insertHistory('advice-003', DateTime(2026, 12, 2, 15));
     await insertHistory('없는-문구', DateTime(2026, 11, 30, 8));
     await pumpApp(tester);
     await openHistory(tester);
@@ -370,23 +377,23 @@ void main() {
         .widgetList<ListTile>(find.byType(ListTile))
         .map((tile) => (tile.title! as Text).data);
     expect(titles, [
-      textOf('work-003'),
-      textOf('work-002'),
-      textOf('work-001'),
+      textOf('advice-003'),
+      textOf('advice-002'),
+      textOf('advice-001'),
       '지금은 볼 수 없는 문구예요.',
     ]);
     expect(find.text('2026년 12월 2일 수요일'), findsOneWidget);
     expect(find.text('2026년 12월 1일 화요일'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('2026년 12월 1일 화요일')).dy,
-      greaterThan(tester.getTopLeft(find.text(textOf('work-002'))).dy),
+      greaterThan(tester.getTopLeft(find.text(textOf('advice-002'))).dy),
     );
     expect(find.text('오후 3:00'), findsOneWidget);
   });
 
   testWidgets('기록을 눌러 상세에서 반응하고 돌아오면 바로 표시된다', (tester) async {
     await finishOnboarding();
-    await insertHistory('work-001', DateTime(2026, 12, 1, 8));
+    await insertHistory('advice-001', DateTime(2026, 12, 1, 8));
     await pumpApp(tester);
     await openHistory(tester);
     expect(find.byIcon(Icons.favorite), findsNothing);
@@ -412,7 +419,7 @@ void main() {
     await finishOnboarding();
     await pumpApp(tester);
     await insertHistory(
-      'work-001',
+      'advice-001',
       DateTime(2026, 12, 1, 8),
       status: CheerStatus.scheduled,
     );
@@ -468,7 +475,7 @@ void main() {
 
   testWidgets('응원마다 스타일에 맞는 그림 3장을 돌려 쓰고, 다시 열면 같은 그림이다', (tester) async {
     await finishOnboarding();
-    final ids = [for (var i = 0; i < 4; i++) await insertCheer('comfort-001')];
+    final ids = [for (var i = 0; i < 4; i++) await insertCheer('comfort-021')];
     await pumpApp(tester);
 
     Future<String> openAndClose(int id) async {
@@ -507,10 +514,11 @@ void main() {
     });
   });
 
-  testWidgets('샘플 문구 JSON이 앱에 포함되어 있다', (tester) async {
-    final raw = await rootBundle.loadString(
-      'assets/content/cheers_sample.json',
+  testWidgets('문구 JSON이 앱에 포함되어 있다', (tester) async {
+    // 50KB가 넘는 파일은 별도 isolate에서 읽으므로 runAsync가 필요하다.
+    final raw = await tester.runAsync(
+      () => rootBundle.loadString('assets/content/cheers.json'),
     );
-    expect(jsonDecode(raw) as List, hasLength(80));
+    expect(jsonDecode(raw!) as List, hasLength(600));
   });
 }

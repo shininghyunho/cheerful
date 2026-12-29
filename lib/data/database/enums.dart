@@ -1,8 +1,9 @@
 // DB에는 아래 이름이 문자열 그대로 저장된다.
-// 이름을 바꾸면 이미 저장된 데이터를 읽을 수 없으므로 바꾸지 않는다.
+// 이름을 바꾸면 이미 저장된 데이터를 읽을 수 없으므로, 바꿀 때는
+// schemaVersion을 올리고 저장된 값도 함께 바꾼다.
 
 /// 응원 스타일. 문구 JSON의 `style` 값과 같다.
-enum CheerStyle { work, family, comfort, friend }
+enum CheerStyle { comfort, advice, wakeup, quote }
 
 /// 알림 시간대. 문구 JSON의 `times` 값과 같다.
 enum TimeSlot { morning, afternoon, night }

@@ -39,7 +39,6 @@ List<CheerPhrase> parsePhrases(String source) => [
 ];
 
 final phrasesProvider = FutureProvider<List<CheerPhrase>>(
-  (ref) async => parsePhrases(
-    await rootBundle.loadString('assets/content/cheers_sample.json'),
-  ),
+  (ref) async =>
+      parsePhrases(await rootBundle.loadString('assets/content/cheers.json')),
 );

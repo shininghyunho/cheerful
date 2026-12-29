@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 CheerPhrase phrase(
   String id, {
-  CheerStyle style = CheerStyle.work,
+  CheerStyle style = CheerStyle.advice,
   Set<TimeSlot> times = const {TimeSlot.morning},
 }) => CheerPhrase(id: id, style: style, times: times, text: id);
 
@@ -22,7 +22,7 @@ Set<String> pickedIds(
   for (var seed = 0; seed < 100; seed++)
     pickPhrase(
       phrases: phrases,
-      style: CheerStyle.work,
+      style: CheerStyle.advice,
       slot: TimeSlot.morning,
       scheduledAt: at,
       lastUsedAt: lastUsedAt,
@@ -31,8 +31,8 @@ Set<String> pickedIds(
 };
 
 void main() {
-  final samples = parsePhrases(
-    File('assets/content/cheers_sample.json').readAsStringSync(),
+  final all = parsePhrases(
+    File('assets/content/cheers.json').readAsStringSync(),
   );
 
   test('스타일과 시간대가 맞는 문구만 고른다', () {
@@ -40,7 +40,7 @@ void main() {
       pickedIds([
         phrase('a'),
         phrase('b', times: {TimeSlot.morning, TimeSlot.night}),
-        phrase('다른 스타일', style: CheerStyle.family),
+        phrase('다른 스타일', style: CheerStyle.quote),
         phrase('다른 시간대', times: {TimeSlot.night}),
       ]),
       {'a', 'b'},
@@ -79,36 +79,51 @@ void main() {
     expect(() => pickedIds([]), throwsStateError);
   });
 
-  test('샘플 문구는 ID가 겹치지 않는다', () {
-    expect({for (final p in samples) p.id}, hasLength(samples.length));
+  test('문구는 스타일마다 150개이고 ID와 내용이 겹치지 않는다', () {
+    for (final style in CheerStyle.values) {
+      expect(all.where((p) => p.style == style), hasLength(150));
+    }
+    expect({for (final p in all) p.id}, hasLength(all.length));
+    // 띄어쓰기와 문장 부호만 다른 문구도 같은 문구로 본다.
+    final letters = RegExp('[^가-힣a-zA-Z0-9]');
+    expect({
+      for (final p in all) p.text.replaceAll(letters, ''),
+    }, hasLength(all.length));
   });
 
-  test('샘플로 14일치를 골라도 문구를 모두 쓰기 전에는 반복하지 않는다', () {
+  test('작자는 명언에만 있고, 모든 명언에 있다', () {
+    for (final p in all) {
+      expect(p.author != null, p.style == CheerStyle.quote, reason: p.id);
+    }
+  });
+
+  test('하루 3개씩 90일을 골라도 30일 안에 같은 문구가 나오지 않는다', () {
     for (final style in CheerStyle.values) {
-      for (final slot in TimeSlot.values) {
-        final total = samples
-            .where((p) => p.style == style && p.times.contains(slot))
-            .length;
-        final lastUsedAt = <String, DateTime>{};
-        final picked = <String>[];
-        for (var day = 0; day < 14; day++) {
-          final scheduledAt = at.add(Duration(days: day));
+      final lastUsedAt = <String, DateTime>{};
+      final random = Random(1);
+      for (var day = 0; day < 90; day++) {
+        for (final slot in TimeSlot.values) {
+          final scheduledAt = at.add(
+            Duration(days: day, hours: slot.index * 7),
+          );
           final p = pickPhrase(
-            phrases: samples,
+            phrases: all,
             style: style,
             slot: slot,
             scheduledAt: scheduledAt,
             lastUsedAt: lastUsedAt,
-            random: Random(day),
+            random: random,
           );
+          final last = lastUsedAt[p.id];
+          if (last != null) {
+            expect(
+              scheduledAt.difference(last),
+              greaterThanOrEqualTo(reuseInterval),
+              reason: p.id,
+            );
+          }
           lastUsedAt[p.id] = scheduledAt;
-          picked.add(p.id);
         }
-        expect(
-          picked.take(total).toSet(),
-          hasLength(min(total, 14)),
-          reason: '${style.name}, ${slot.name}',
-        );
       }
     }
   });
