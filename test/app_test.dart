@@ -578,6 +578,16 @@ void main() {
     expect(findPhrase(firstPhrase), findsOneWidget);
   });
 
+  testWidgets('기록을 열 때는 시간이 오래 걸리는 기기 알림 점검을 하지 않는다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    expect(gateway.scheduled, hasLength(270));
+    // 점검하면 기기에 없는 알림을 다시 등록한다.
+    gateway.scheduled.clear();
+    await openHistory(tester);
+    expect(gateway.scheduled, isEmpty);
+  });
+
   /// 하루에 3개씩 최신순으로 [count]개를 저장하고, 최신순 ID 목록을 반환한다.
   ///
   /// 문구 길이가 달라 항목마다 높이가 다르다.
@@ -653,6 +663,27 @@ void main() {
       });
     });
   }
+
+  testWidgets('기록 탭을 누르면 첫 프레임부터 기록이 제자리에 나온다', (tester) async {
+    await finishOnboarding();
+    await insertManyHistory(historyPageSize * 2);
+    await pumpApp(tester);
+
+    for (final from in ['홈', '설정', '홈']) {
+      await tapText(tester, from);
+      await tester.tap(find.text('기록'));
+      final frames = <Map<String, double>>[];
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        frames.add(phrasePositions(tester));
+      }
+      // 읽기가 끝나기 전에 실패하면 DB를 닫지 못해 테스트가 멈춘다.
+      await tester.pumpAndSettle();
+      final settled = phrasePositions(tester);
+      expect(settled, isNotEmpty);
+      expect(frames, everyElement(settled), reason: '$from에서 이동');
+    }
+  });
 
   testWidgets('끝까지 내렸다가 올려도 빠지거나 튀지 않고, 멀어진 페이지는 해제된다', (tester) async {
     const count = historyPageSize * 6;

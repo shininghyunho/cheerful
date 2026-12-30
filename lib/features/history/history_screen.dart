@@ -24,7 +24,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   void initState() {
     super.initState();
     // 앱을 켜 둔 사이에 예약 시각이 지난 응원도 기록에 나오게 한다.
-    unawaited(ref.read(cheerSchedulerProvider).sync());
+    unawaited(ref.read(cheerSchedulerProvider).markSent());
   }
 
   @override
