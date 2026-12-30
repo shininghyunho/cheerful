@@ -10,14 +10,19 @@ import '../fake_notification_gateway.dart';
 void main() {
   late AppDatabase db;
   late SettingsStore store;
+  late int syncs;
   setUp(() {
+    syncs = 0;
     db = AppDatabase(NativeDatabase.memory());
     store = SettingsStore(
       db: db,
       scheduler: CheerScheduler(
         db: db,
         gateway: FakeNotificationGateway(),
-        loadPhrases: () async => [],
+        loadPhrases: () async {
+          syncs++;
+          return [];
+        },
       ),
     );
   });
@@ -119,5 +124,16 @@ void main() {
   test('이미 알림이 있는 시간으로는 바꿀 수 없다', () async {
     expect(await store.setTime(await idAt(480), 900), isFalse);
     expect(await minutes(), [480, 900, 1350]);
+  });
+
+  test('시간을 연달아 바꾸면 마지막으로 바꾼 뒤에 한 번만 다시 예약한다', () async {
+    final id = await idAt(480);
+    for (var i = 0; i < 5; i++) {
+      await store.moveTime(id, 30);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(syncs, 0);
+    await Future<void>.delayed(syncDelay);
+    expect(syncs, 1);
   });
 }
