@@ -43,6 +43,10 @@ class CheerScheduler {
     () => _sync(discard: slot == null ? TimeSlot.values : [slot]),
   );
 
+  /// 지난 예약을 sent로 바꾸기만 한다. 기기 알림을 점검하는 [sync]는 화면을
+  /// 잠시 멈추게 하므로, 화면을 옮길 때는 이 메서드를 쓴다.
+  Future<void> markSent() => _markSent(_now());
+
   /// 앱 실행과 복귀가 겹쳐도 중복 예약하지 않도록 한 번에 하나씩 실행한다.
   Future<void> _runInOrder(Future<void> Function() action) {
     final result = _last.then((_) => action());
@@ -55,12 +59,7 @@ class CheerScheduler {
     final now = _now();
 
     await _db.transaction(() async {
-      await (_db.update(_db.cheers)..where(
-            (t) =>
-                t.status.equalsValue(CheerStatus.scheduled) &
-                t.scheduledAt.isSmallerOrEqualValue(now),
-          ))
-          .write(const CheersCompanion(status: Value(CheerStatus.sent)));
+      await _markSent(now);
       if (discard.isNotEmpty) {
         await (_db.delete(_db.cheers)..where(
               (t) =>
@@ -73,6 +72,14 @@ class CheerScheduler {
     });
     await _applyToDevice(phrases);
   }
+
+  Future<void> _markSent(DateTime now) =>
+      (_db.update(_db.cheers)..where(
+            (t) =>
+                t.status.equalsValue(CheerStatus.scheduled) &
+                t.scheduledAt.isSmallerOrEqualValue(now),
+          ))
+          .write(const CheersCompanion(status: Value(CheerStatus.sent)));
 
   Future<void> _fill(
     List<CheerPhrase> phrases,
