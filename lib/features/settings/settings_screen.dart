@@ -23,6 +23,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const _SectionTitle('앱 정보'),
           const _Section(child: UpdateTile()),
+          const SizedBox(height: 24), // 끝까지 내려도 아래쪽 탭과 붙지 않게 한다.
         ],
       ),
     );
