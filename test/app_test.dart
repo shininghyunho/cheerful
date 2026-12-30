@@ -748,6 +748,33 @@ void main() {
     await expectScheduled({600: 'advice', 900: 'advice', 1350: 'advice'});
   });
 
+  testWidgets('알림을 고르지 않고 시간을 다른 알림 뒤로 옮겨도 같은 알림이 선택되어 있다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+
+    // 가장 이른 오전 8:00 알림이 오후 3:00 알림을 지나간다.
+    for (var i = 0; i < 15; i++) {
+      await tapVisible(tester, find.byTooltip('30분 뒤로'));
+    }
+    expect(shownTime(tester), '오후 4:00');
+    await waitForSync(tester);
+    await expectScheduled({900: 'advice', 960: 'advice', 1350: 'advice'});
+  });
+
+  testWidgets('알림을 고르지 않고 다른 알림보다 늦은 시간을 골라도 같은 알림이 선택되어 있다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+    await tapVisible(tester, find.byKey(const Key('alarm-time')));
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '4');
+    await tapText(tester, '오후');
+    await tapText(tester, '확인');
+    expect(shownTime(tester), '오후 4:00');
+  });
+
   testWidgets('이미 알림이 있는 시간을 고르면 바꾸지 않고 알려준다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);

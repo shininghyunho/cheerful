@@ -32,6 +32,8 @@ class _CheerClockState extends ConsumerState<CheerClock> {
 
   SettingsStore get _store => ref.read(settingsStoreProvider);
 
+  /// 고르지 않으면 가장 이른 알림이 선택되어 보인다. 시간을 바꾸면 가장 이른
+  /// 알림이 달라질 수 있으므로, 시간을 바꾸기 전에도 불러 선택을 고정한다.
   void _select(int id) => setState(() => _selectedId = id);
 
   Future<void> _add(CheerStyle style) async {
@@ -43,6 +45,7 @@ class _CheerClockState extends ConsumerState<CheerClock> {
 
   Future<void> _move(NotificationSetting alarm, int minutes) {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    _select(alarm.id);
     return _store.moveTime(alarm.id, minutes);
   }
 
@@ -80,6 +83,7 @@ class _CheerClockState extends ConsumerState<CheerClock> {
 
   Future<void> _pickTime(NotificationSetting alarm) async {
     final messenger = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
+    _select(alarm.id);
     final time = _timeOf(alarm);
     final picked = await showTimePicker(
       context: context,
