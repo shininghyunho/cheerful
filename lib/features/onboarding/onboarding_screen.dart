@@ -7,12 +7,12 @@ import '../../data/database/enums.dart';
 import '../../notifications/notification_gateway.dart';
 import '../character/character_view.dart';
 import '../settings/settings_store.dart';
-import '../settings/widgets/notification_tiles.dart';
+import '../settings/widgets/cheer_clock.dart';
 import '../settings/widgets/style_picker.dart';
 
 /// 처음 실행할 때 보이는 화면. 사용 방법, 스타일, 알림 시간 순서로 진행한다.
 ///
-/// 끝나면 스타일이 저장되고, 첫 화면이 스스로 홈으로 바뀐다.
+/// 고른 스타일은 모든 알림에 적용된다. 끝나면 첫 화면이 스스로 홈으로 바뀐다.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -27,14 +27,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   CheerStyle? _style;
   bool _finishing = false;
 
-  Future<void> _finish(CheerStyle style) async {
+  Future<void> _finish() async {
     setState(() => _finishing = true);
     try {
       // 거절해도 진행한다. 알림이 꺼져 있다는 안내는 홈과 설정에 나온다.
       await ref.read(notificationGatewayProvider).requestPermission();
       if (!mounted) return;
       ref.invalidate(notificationsEnabledProvider);
-      await ref.read(settingsStoreProvider).setStyle(style);
+      await ref.read(settingsStoreProvider).finishOnboarding();
     } finally {
       if (mounted) setState(() => _finishing = false);
     }
@@ -45,8 +45,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (_finishing) return null;
     if (_step == 0) return () => setState(() => _step++);
     if (style == null) return null;
-    if (_step < _lastStep) return () => setState(() => _step++);
-    return () => _finish(style);
+    if (_step == _lastStep) return _finish;
+    return () async {
+      await ref.read(settingsStoreProvider).setAllStyles(style);
+      if (mounted) setState(() => _step = _lastStep);
+    };
   }
 
   @override
@@ -60,7 +63,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           onChanged: (style) => setState(() => _style = style),
         ),
       ),
-      _ => ('언제 응원을 보내드릴까요?', const NotificationTiles()),
+      _ => ('언제 응원을 보내드릴까요?', const CheerClock()),
     };
 
     return PopScope(
@@ -93,10 +96,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       const Center(child: CharacterImage(size: 180)),
                       const SizedBox(height: 24),
                     ],
-                    GlassCard(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: body,
-                    ),
+                    // 응원 시계에는 카드가 이미 들어 있다.
+                    if (_step == _lastStep)
+                      body
+                    else
+                      GlassCard(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: body,
+                      ),
                   ],
                 ),
               ),

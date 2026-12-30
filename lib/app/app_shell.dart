@@ -16,7 +16,7 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final onboarded = ref.watch(cheerStyleProvider).value != null;
+    final onboarded = ref.watch(onboardedProvider).value ?? false;
     // 기록 탭을 열 때 로딩 표시와 기록이 번갈아 나오며 화면이 덜컹거리지 않도록
     // 미리 읽어 둔다. 기록 화면에서는 보이는 페이지만 구독한다.
     if (onboarded && location != AppRoutes.history) {

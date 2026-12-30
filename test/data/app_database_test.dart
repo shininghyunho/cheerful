@@ -11,11 +11,7 @@ final scheduledAt = DateTime(2026, 12, 30, 8);
 Future<int> insertCheer(AppDatabase db) => db
     .into(db.cheers)
     .insert(
-      CheersCompanion.insert(
-        phraseId: 'advice-001',
-        slot: TimeSlot.morning,
-        scheduledAt: scheduledAt,
-      ),
+      CheersCompanion.insert(phraseId: 'advice-001', scheduledAt: scheduledAt),
     );
 
 XpGrantsCompanion grant(int cheerId) => XpGrantsCompanion.insert(
@@ -33,12 +29,9 @@ void main() {
     setUp(() => db = AppDatabase(NativeDatabase.memory()));
     tearDown(() => db.close());
 
-    test('처음 만들면 알림 기본값 3개가 있고 스타일은 정해지지 않았다', () async {
+    test('처음 만들면 알림 기본값 3개가 있고 온보딩 전이다', () async {
       final rows = await db.select(db.notificationSettings).get();
-      expect(
-        {for (final r in rows) r.slot: r.minuteOfDay},
-        {TimeSlot.morning: 480, TimeSlot.afternoon: 900, TimeSlot.night: 1350},
-      );
+      expect([for (final r in rows) r.minuteOfDay], [480, 900, 1350]);
       expect(rows.every((r) => r.enabled), isTrue);
       expect(await db.select(db.userSettings).getSingleOrNull(), isNull);
     });
@@ -50,7 +43,7 @@ void main() {
       expect(cheer.scheduledAt, scheduledAt);
     });
 
-    test('문구별로 가장 늦은 예약 시각을 상태와 관계없이 구한다', () async {
+    test('문구별 예약 시각을 상태와 관계없이 구하고 오래된 것은 뺀다', () async {
       final later = scheduledAt.add(const Duration(days: 40));
       await insertCheer(db);
       await db
@@ -58,12 +51,16 @@ void main() {
           .insert(
             CheersCompanion.insert(
               phraseId: 'advice-001',
-              slot: TimeSlot.morning,
               scheduledAt: later,
               status: const Value(CheerStatus.sent),
             ),
           );
-      expect(await db.lastUsedAtByPhrase(), {'advice-001': later});
+      expect(await db.usedAtByPhrase(scheduledAt), {
+        'advice-001': [scheduledAt, later],
+      });
+      expect(await db.usedAtByPhrase(later), {
+        'advice-001': [later],
+      });
     });
 
     test('같은 응원에는 경험치를 두 번 지급할 수 없다', () async {
@@ -89,39 +86,36 @@ void main() {
       );
     });
 
-    test('스타일을 다시 저장하면 기존 행이 바뀐다', () async {
-      for (final style in [CheerStyle.advice, CheerStyle.quote]) {
-        await db
-            .into(db.userSettings)
-            .insertOnConflictUpdate(UserSettingsCompanion.insert(style: style));
-      }
-      expect(
-        (await db.select(db.userSettings).getSingle()).style,
-        CheerStyle.quote,
-      );
-    });
-
     test('사용자 설정은 한 행만 저장할 수 있다', () async {
       await expectLater(
         db
             .into(db.userSettings)
+            .insert(UserSettingsCompanion.insert(id: const Value(2))),
+        failsWith('CHECK constraint failed'),
+      );
+    });
+
+    test('같은 시간의 알림은 두 개 저장할 수 없다', () async {
+      await expectLater(
+        db
+            .into(db.notificationSettings)
             .insert(
-              UserSettingsCompanion.insert(
-                id: const Value(2),
-                style: CheerStyle.advice,
+              NotificationSettingsCompanion.insert(
+                minuteOfDay: 480,
+                style: CheerStyle.quote,
               ),
             ),
-        failsWith('CHECK constraint failed'),
+        failsWith('UNIQUE constraint failed'),
       );
     });
 
     test('알림 시간은 하루 범위를 벗어날 수 없다', () async {
       await expectLater(
-        db
-            .update(db.notificationSettings)
-            .write(
-              const NotificationSettingsCompanion(minuteOfDay: Value(1440)),
-            ),
+        (db.update(
+          db.notificationSettings,
+        )..where((t) => t.minuteOfDay.equals(480))).write(
+          const NotificationSettingsCompanion(minuteOfDay: Value(1440)),
+        ),
         failsWith('CHECK constraint failed'),
       );
     });
@@ -133,11 +127,9 @@ void main() {
     final file = File('${dir.path}/test.sqlite');
 
     final first = AppDatabase(NativeDatabase(file));
-    await first
-        .into(first.userSettings)
-        .insert(UserSettingsCompanion.insert(style: CheerStyle.comfort));
+    await first.into(first.userSettings).insert(UserSettingsCompanion.insert());
     await (first.update(first.notificationSettings)
-          ..where((t) => t.slot.equalsValue(TimeSlot.night)))
+          ..where((t) => t.minuteOfDay.equals(1350)))
         .write(const NotificationSettingsCompanion(enabled: Value(false)));
     final id = await insertCheer(first);
     await first
@@ -154,60 +146,107 @@ void main() {
 
     final second = AppDatabase(NativeDatabase(file));
     addTearDown(second.close);
-    expect(
-      (await second.select(second.userSettings).getSingle()).style,
-      CheerStyle.comfort,
-    );
+    expect(await second.select(second.userSettings).get(), hasLength(1));
     final slots = await second.select(second.notificationSettings).get();
     expect(slots, hasLength(3));
-    expect(slots.singleWhere((s) => !s.enabled).slot, TimeSlot.night);
+    expect(slots.singleWhere((s) => !s.enabled).minuteOfDay, 1350);
     final reaction = await second.select(second.reactions).getSingle();
     expect((reaction.liked, reaction.reply), (true, '고마워'));
     expect((await second.select(second.xpGrants).getSingle()).cheerId, id);
   });
 
-  test('예전 버전에서 올리면 스타일과 앞으로의 예약만 지우고 기록은 남긴다', () async {
-    final dir = await Directory.systemTemp.createTemp('cheerful_test');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File('${dir.path}/test.sqlite');
+  group('예전 버전에서 올리기', () {
+    /// 버전 1과 2의 테이블 구조. 두 버전의 구조는 같다.
+    const oldTables = """
+CREATE TABLE user_settings (id INTEGER NOT NULL CHECK(id = 1), style TEXT NOT NULL, PRIMARY KEY (id));
+CREATE TABLE notification_settings (slot TEXT NOT NULL, minute_of_day INTEGER NOT NULL CHECK(minute_of_day BETWEEN 0 AND 1439), enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)), PRIMARY KEY (slot));
+CREATE TABLE cheers (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, phrase_id TEXT NOT NULL, slot TEXT NOT NULL, scheduled_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'scheduled');
+CREATE TABLE reactions (cheer_id INTEGER NOT NULL REFERENCES cheers (id), liked INTEGER NOT NULL DEFAULT 0 CHECK (liked IN (0, 1)), reply TEXT NULL, PRIMARY KEY (cheer_id));
+CREATE TABLE xp_grants (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, cheer_id INTEGER NOT NULL UNIQUE REFERENCES cheers (id), amount INTEGER NOT NULL, granted_at INTEGER NOT NULL);
+CREATE INDEX cheers_status_scheduled_at ON cheers (status, scheduled_at);
+""";
 
-    // 테이블 구조는 버전 1과 같으므로 값과 버전 번호만 예전으로 되돌린다.
-    final old = AppDatabase(NativeDatabase(file));
-    await old.customStatement(
-      "INSERT INTO user_settings (id, style) VALUES (1, 'work')",
-    );
-    await old
-        .update(old.notificationSettings)
-        .write(const NotificationSettingsCompanion(minuteOfDay: Value(600)));
-    Future<int> insertAt(Duration fromNow) => old
-        .into(old.cheers)
-        .insert(
-          CheersCompanion.insert(
-            phraseId: 'work-001',
-            slot: TimeSlot.morning,
-            scheduledAt: DateTime.now().add(fromNow),
-          ),
-        );
-    // 앱을 열지 않아 아직 scheduled인 응원도 예약 시각이 지났으면 받은 것이다.
-    final received = await insertAt(const Duration(hours: -1));
-    await insertAt(const Duration(hours: 1));
-    await old
-        .into(old.reactions)
-        .insert(ReactionsCompanion.insert(cheerId: Value(received)));
-    await old.into(old.xpGrants).insert(grant(received));
-    await old.customStatement('PRAGMA user_version = 1');
-    await old.close();
+    /// [version]의 DB에 [data]를 넣고 지금 버전으로 연다.
+    AppDatabase openOld(int version, String data) {
+      final db = AppDatabase(
+        NativeDatabase.memory(
+          setup: (raw) => raw
+            ..execute(oldTables)
+            ..execute(data)
+            ..execute('PRAGMA user_version = $version'),
+        ),
+      );
+      addTearDown(db.close);
+      return db;
+    }
 
-    final upgraded = AppDatabase(NativeDatabase(file));
-    addTearDown(upgraded.close);
-    expect(
-      await upgraded.select(upgraded.userSettings).getSingleOrNull(),
-      isNull,
-    );
-    expect((await upgraded.select(upgraded.cheers).getSingle()).id, received);
-    expect(await upgraded.select(upgraded.reactions).get(), hasLength(1));
-    expect(await upgraded.select(upgraded.xpGrants).get(), hasLength(1));
-    final slots = await upgraded.select(upgraded.notificationSettings).get();
-    expect(slots.every((s) => s.minuteOfDay == 600), isTrue);
+    Future<List<(int, CheerStyle, bool)>> alarmsOf(AppDatabase db) async => [
+      for (final a in await (db.select(
+        db.notificationSettings,
+      )..orderBy([(t) => OrderingTerm(expression: t.minuteOfDay)])).get())
+        (a.minuteOfDay, a.style, a.enabled),
+    ];
+
+    int secondsFromNow(int hours) =>
+        DateTime.now().add(Duration(hours: hours)).millisecondsSinceEpoch ~/
+        1000;
+
+    test('버전 2의 알림 시간, 켜짐, 스타일, 기록이 그대로 옮겨진다', () async {
+      final db = openOld(2, """
+INSERT INTO user_settings VALUES (1, 'quote');
+INSERT INTO notification_settings VALUES ('morning', 560, 1), ('afternoon', 900, 0), ('night', 1350, 1);
+INSERT INTO cheers VALUES (7, 'quote-001', 'morning', ${secondsFromNow(-1)}, 'sent'), (8, 'quote-002', 'night', ${secondsFromNow(1)}, 'scheduled');
+INSERT INTO reactions VALUES (7, 1, '고마워');
+INSERT INTO xp_grants VALUES (1, 7, 10, 0);
+""");
+      expect(await alarmsOf(db), [
+        (560, CheerStyle.quote, true),
+        (900, CheerStyle.quote, false),
+        (1350, CheerStyle.quote, true),
+      ]);
+      expect(await db.select(db.userSettings).get(), hasLength(1));
+      expect(
+        [for (final c in await db.select(db.cheers).get()) (c.id, c.phraseId)],
+        [(7, 'quote-001'), (8, 'quote-002')],
+      );
+      expect((await db.select(db.reactions).getSingle()).reply, '고마워');
+      expect((await db.select(db.xpGrants).getSingle()).cheerId, 7);
+    });
+
+    test('버전 2에서 시간이 같던 알림은 켜진 것 하나만 남는다', () async {
+      final db = openOld(2, """
+INSERT INTO user_settings VALUES (1, 'advice');
+INSERT INTO notification_settings VALUES ('morning', 600, 0), ('afternoon', 600, 1), ('night', 1350, 1);
+""");
+      expect(await alarmsOf(db), [
+        (600, CheerStyle.advice, true),
+        (1350, CheerStyle.advice, true),
+      ]);
+    });
+
+    test('버전 2에서 온보딩 전이었으면 온보딩 전으로 남는다', () async {
+      final db = openOld(
+        2,
+        "INSERT INTO notification_settings VALUES ('morning', 480, 1);",
+      );
+      expect(await db.select(db.userSettings).get(), isEmpty);
+      expect(await alarmsOf(db), hasLength(1));
+    });
+
+    test('버전 1이면 온보딩과 앞으로의 예약을 지우고 기록은 남긴다', () async {
+      // 앱을 열지 않아 아직 scheduled인 응원도 예약 시각이 지났으면 받은 것이다.
+      final db = openOld(1, """
+INSERT INTO user_settings VALUES (1, 'work');
+INSERT INTO notification_settings VALUES ('morning', 600, 1);
+INSERT INTO cheers VALUES (1, 'work-001', 'morning', ${secondsFromNow(-1)}, 'scheduled'), (2, 'work-002', 'morning', ${secondsFromNow(1)}, 'scheduled');
+INSERT INTO reactions VALUES (1, 1, NULL);
+INSERT INTO xp_grants VALUES (1, 1, 10, 0);
+""");
+      expect(await db.select(db.userSettings).get(), isEmpty);
+      expect((await db.select(db.cheers).getSingle()).id, 1);
+      expect(await db.select(db.reactions).get(), hasLength(1));
+      expect(await db.select(db.xpGrants).get(), hasLength(1));
+      expect(await alarmsOf(db), [(600, CheerStyle.comfort, true)]);
+    });
   });
 }

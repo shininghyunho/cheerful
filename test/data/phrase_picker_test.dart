@@ -17,7 +17,7 @@ final at = DateTime(2026, 12, 30, 8);
 /// 랜덤 값을 바꿔 가며 100번 골라, 나온 문구 ID를 모두 모은다.
 Set<String> pickedIds(
   List<CheerPhrase> phrases, [
-  Map<String, DateTime> lastUsedAt = const {},
+  Map<String, List<DateTime>> usedAt = const {},
 ]) => {
   for (var seed = 0; seed < 100; seed++)
     pickPhrase(
@@ -25,7 +25,7 @@ Set<String> pickedIds(
       style: CheerStyle.advice,
       slot: TimeSlot.morning,
       scheduledAt: at,
-      lastUsedAt: lastUsedAt,
+      usedAt: usedAt,
       random: Random(seed),
     ).id,
 };
@@ -52,23 +52,27 @@ void main() {
       pickedIds(
         [phrase('29일 전'), phrase('30일 전'), phrase('예약됨'), phrase('처음')],
         {
-          '29일 전': at.subtract(const Duration(days: 29)),
-          '30일 전': at.subtract(const Duration(days: 30)),
-          '예약됨': at.add(const Duration(days: 3)),
+          '29일 전': [at.subtract(const Duration(days: 29))],
+          '30일 전': [at.subtract(const Duration(days: 30))],
+          '예약됨': [at.add(const Duration(days: 3))],
         },
       ),
       {'30일 전', '처음'},
     );
   });
 
-  test('쓸 수 있는 문구가 없으면 가장 오래전에 쓴 문구를 고른다', () {
+  test('쓸 수 있는 문구가 없으면 쓴 시각이 가장 멀리 떨어진 문구를 고른다', () {
     expect(
       pickedIds(
         [phrase('a'), phrase('b'), phrase('c')],
         {
-          'a': at.subtract(const Duration(days: 2)),
-          'b': at.subtract(const Duration(days: 9)),
-          'c': at.subtract(const Duration(days: 5)),
+          // 마지막 예약은 멀지만 이틀 전에도 썼다.
+          'a': [
+            at.subtract(const Duration(days: 2)),
+            at.add(const Duration(days: 29)),
+          ],
+          'b': [at.subtract(const Duration(days: 9))],
+          'c': [at.add(const Duration(days: 5))],
         },
       ),
       {'b'},
@@ -99,7 +103,7 @@ void main() {
 
   test('하루 3개씩 90일을 골라도 30일 안에 같은 문구가 나오지 않는다', () {
     for (final style in CheerStyle.values) {
-      final lastUsedAt = <String, DateTime>{};
+      final usedAt = <String, List<DateTime>>{};
       final random = Random(1);
       for (var day = 0; day < 90; day++) {
         for (final slot in TimeSlot.values) {
@@ -111,10 +115,10 @@ void main() {
             style: style,
             slot: slot,
             scheduledAt: scheduledAt,
-            lastUsedAt: lastUsedAt,
+            usedAt: usedAt,
             random: random,
           );
-          final last = lastUsedAt[p.id];
+          final last = usedAt[p.id]?.last;
           if (last != null) {
             expect(
               scheduledAt.difference(last),
@@ -122,7 +126,7 @@ void main() {
               reason: p.id,
             );
           }
-          lastUsedAt[p.id] = scheduledAt;
+          (usedAt[p.id] ??= []).add(scheduledAt);
         }
       }
     }

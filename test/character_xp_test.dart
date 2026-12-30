@@ -1,5 +1,4 @@
 import 'package:cheerful/data/database/app_database.dart';
-import 'package:cheerful/data/database/enums.dart';
 import 'package:cheerful/features/character/character_store.dart';
 import 'package:cheerful/features/cheer/reaction_store.dart';
 import 'package:drift/native.dart';
@@ -36,7 +35,6 @@ void main() {
         .insert(
           CheersCompanion.insert(
             phraseId: 'advice-001',
-            slot: TimeSlot.morning,
             scheduledAt: DateTime(2026, 12, 1, 8),
           ),
         );

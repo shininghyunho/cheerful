@@ -99,6 +99,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// 화면 밖에 있으면 보이는 곳까지 스크롤한 뒤 누른다.
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  /// 응원 시계에서 [label]로 시작하는 알림 버튼.
+  Finder alarmButton(String label) => find.byWidgetPredicate(
+    (w) => w is Semantics && (w.properties.label?.startsWith(label) ?? false),
+  );
+
   /// 다른 앱으로 갔다가 돌아온다.
   Future<void> leaveAndReturn(WidgetTester tester) async {
     for (final state in [
@@ -124,16 +137,20 @@ void main() {
   Finder findPhrase(String text) =>
       find.byWidgetPredicate((w) => w is PhraseText && w.text == text);
 
-  Future<void> finishOnboarding() => db
-      .into(db.userSettings)
-      .insert(UserSettingsCompanion.insert(style: CheerStyle.advice));
+  Future<void> finishOnboarding() async {
+    await db.into(db.userSettings).insert(UserSettingsCompanion.insert());
+    await db
+        .update(db.notificationSettings)
+        .write(
+          const NotificationSettingsCompanion(style: Value(CheerStyle.advice)),
+        );
+  }
 
   Future<int> insertCheer([String phraseId = 'advice-001']) => db
       .into(db.cheers)
       .insert(
         CheersCompanion.insert(
           phraseId: phraseId,
-          slot: TimeSlot.morning,
           scheduledAt: DateTime(2026, 12, 1, 8),
         ),
       );
@@ -143,7 +160,7 @@ void main() {
     await pumpApp(tester);
     expect(find.byType(HomeScreen), findsOneWidget);
 
-    for (final (tab, title) in [('기록', '응원 기록'), ('설정', '응원 스타일')]) {
+    for (final (tab, title) in [('기록', '응원 기록'), ('설정', '응원 시계')]) {
       await tapText(tester, tab);
       expect(find.text(title), findsOneWidget);
       expect(find.byType(HomeScreen), findsNothing);
@@ -188,7 +205,6 @@ void main() {
         .insert(
           CheersCompanion.insert(
             phraseId: 'advice-001',
-            slot: TimeSlot.afternoon,
             scheduledAt: DateTime(2026, 12, 1, 15),
           ),
         );
@@ -243,8 +259,7 @@ void main() {
     await tapText(tester, '응원의 말');
     await tapText(tester, '다음');
 
-    await tester.tap(find.byType(Switch).first);
-    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byType(Switch));
     expect(gateway.scheduled, isEmpty);
 
     await tapText(tester, '시작하기');
@@ -253,7 +268,7 @@ void main() {
 
     final cheers = await db.select(db.cheers).get();
     expect(cheers, hasLength(180)); // 아침을 껐으므로 2개 × 90일
-    expect(cheers.any((c) => c.slot == TimeSlot.morning), isFalse);
+    expect(cheers.any((c) => c.scheduledAt.hour == 8), isFalse);
     expect(cheers.every((c) => c.phraseId.startsWith('comfort')), isTrue);
     expect(gateway.scheduled, hasLength(180));
   });
@@ -285,42 +300,142 @@ void main() {
     expect(find.text('알림이 꺼져 있어요'), findsNothing);
   });
 
-  testWidgets('설정에서 바꾼 스타일, 시간, 켜기/끄기가 예약에 반영된다', (tester) async {
+  /// 고른 알림의 시간.
+  String shownTime(WidgetTester tester) =>
+      tester.widget<Text>(find.byKey(const Key('alarm-time'))).data!;
+
+  Future<void> expectScheduled(Map<int, String> styleByMinute) async {
+    final cheers = await db.select(db.cheers).get();
+    expect(cheers, hasLength(90 * styleByMinute.length));
+    expect(
+      {
+        for (final c in cheers)
+          (
+            c.scheduledAt.hour * 60 + c.scheduledAt.minute,
+            c.phraseId.split('-').first,
+          ),
+      },
+      {
+        for (final MapEntry(:key, :value) in styleByMinute.entries)
+          (key, value),
+      },
+    );
+    expect(gateway.scheduled, {for (final c in cheers) c.id: c.scheduledAt});
+  }
+
+  testWidgets('시계에서 바꾼 스타일, 시간, 켜기/끄기가 예약에 반영된다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);
-    expect(gateway.scheduled, hasLength(270));
     await tapText(tester, '설정');
+    expect(shownTime(tester), '오전 8:00');
 
-    await tapText(tester, '명언');
-    var cheers = await db.select(db.cheers).get();
-    expect(cheers.every((c) => c.phraseId.startsWith('quote')), isTrue);
+    await tapVisible(tester, find.text('명언'));
+    await expectScheduled({480: 'quote', 900: 'advice', 1350: 'advice'});
 
-    await tester.ensureVisible(find.byType(Switch).last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(Switch).last);
-    await tester.pumpAndSettle();
-    cheers = await db.select(db.cheers).get();
-    expect(cheers.any((c) => c.slot == TimeSlot.night), isFalse);
+    await tapVisible(tester, find.byTooltip('30분 뒤로'));
+    expect(shownTime(tester), '오전 8:30');
+    await tapVisible(tester, find.byTooltip('30분 앞으로'));
+    expect(shownTime(tester), '오전 8:00');
 
-    // 시간 선택 창을 글자 입력으로 바꿔 오전 8:00을 오전 9:20으로 고친다.
-    await tapText(tester, '오전 8:00 · 눌러서 시간 변경');
+    // 시간 선택 창을 글자 입력으로 바꿔 오전 9:20으로 고친다.
+    await tapVisible(tester, find.byKey(const Key('alarm-time')));
     await tester.tap(find.byIcon(Icons.keyboard_outlined));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '9');
     await tester.enterText(find.byType(TextField).last, '20');
     await tapText(tester, '확인');
-    expect(find.text('오전 9:20 · 눌러서 시간 변경'), findsOneWidget);
+    expect(shownTime(tester), '오전 9:20');
 
-    cheers = await db.select(db.cheers).get();
-    final mornings = cheers.where((c) => c.slot == TimeSlot.morning);
-    expect(mornings, hasLength(90));
+    await tapVisible(tester, alarmButton('오후 10:30'));
+    expect(shownTime(tester), '오후 10:30');
+    await tapVisible(tester, find.byType(Switch));
+    await expectScheduled({560: 'quote', 900: 'advice'});
+  });
+
+  testWidgets('+ 버튼으로 5개까지 늘리고, 1개까지 줄이고, 되돌릴 수 있다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+    expect(find.text('알림 3개 · 최대 5개'), findsOneWidget);
+
+    await tapVisible(tester, find.byTooltip('알림 추가'));
+    expect(shownTime(tester), '오후 7:00'); // 추가한 알림이 바로 선택된다.
+    await tapVisible(tester, find.byTooltip('알림 추가'));
+    expect(find.text('알림 5개 · 더 추가할 수 없어요'), findsOneWidget);
+    await tapVisible(tester, find.byTooltip('알림 추가'));
+    expect(alarmButton('오'), findsNWidgets(5));
+    expect(gateway.scheduled, hasLength(450));
+
+    final delete = find.byTooltip('이 알림 삭제');
+    for (var left = 4; left >= 1; left--) {
+      await tapVisible(tester, delete);
+      expect(alarmButton('오'), findsNWidgets(left));
+    }
+    await tapVisible(tester, delete); // 마지막 하나는 지워지지 않는다.
+    expect(alarmButton('오'), findsOneWidget);
+    expect(gateway.scheduled, hasLength(90));
+
+    await tapText(tester, '되돌리기');
+    expect(alarmButton('오'), findsNWidgets(2));
+    expect(gateway.scheduled, hasLength(180));
+  });
+
+  testWidgets('이미 알림이 있는 시간을 고르면 바꾸지 않고 알려준다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+    await tapVisible(tester, find.byKey(const Key('alarm-time')));
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '3');
+    await tapText(tester, '오후');
+    await tapText(tester, '확인');
+    expect(find.text('그 시간에는 이미 알림이 있어요'), findsOneWidget);
+    expect(shownTime(tester), '오전 8:00');
+  });
+
+  testWidgets('작은 화면, 큰 글자, 가까운 시간에도 시계가 넘치거나 겹치지 않는다', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await finishOnboarding();
+    await db.delete(db.notificationSettings).go();
+    // 자정 앞뒤로 30분 간격
+    for (final minute in [1380, 1410, 0, 30, 60]) {
+      await db
+          .into(db.notificationSettings)
+          .insert(
+            NotificationSettingsCompanion.insert(
+              minuteOfDay: minute,
+              style: CheerStyle.advice,
+            ),
+          );
+    }
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+
+    // 글자가 크면 시간과 스위치가 두 줄로 나뉜다.
     expect(
-      mornings.every(
-        (c) => c.scheduledAt.hour == 9 && c.scheduledAt.minute == 20,
-      ),
-      isTrue,
+      tester.getRect(find.byType(Switch)).top,
+      greaterThan(tester.getRect(find.byKey(const Key('alarm-time'))).bottom),
     );
-    expect(gateway.scheduled, {for (final c in cheers) c.id: c.scheduledAt});
+    final buttons = alarmButton('오');
+    final rects = [for (var i = 0; i < 5; i++) tester.getRect(buttons.at(i))];
+    for (var i = 0; i < 5; i++) {
+      for (var j = i + 1; j < 5; j++) {
+        expect(
+          (rects[i].center - rects[j].center).distance,
+          greaterThan(rects[i].width),
+        );
+      }
+    }
+    for (final time in ['오후 11:00', '오전 12:00', '오전 1:00']) {
+      await tapVisible(tester, alarmButton(time));
+      expect(shownTime(tester), time);
+    }
   });
 
   testWidgets('새 버전이 있으면 제안하고, 나중에를 누르면 미룬다', (tester) async {
@@ -490,7 +605,6 @@ void main() {
       .insert(
         CheersCompanion.insert(
           phraseId: phraseId,
-          slot: TimeSlot.morning,
           scheduledAt: at,
           status: Value(status),
         ),

@@ -16,7 +16,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'cheerful'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -24,14 +24,10 @@ class AppDatabase extends _$AppDatabase {
       await m.createAll();
       await batch((b) {
         b.insertAll(notificationSettings, [
-          for (final (slot, minute) in const [
-            (TimeSlot.morning, 8 * 60),
-            (TimeSlot.afternoon, 15 * 60),
-            (TimeSlot.night, 22 * 60 + 30),
-          ])
+          for (final minute in const [8 * 60, 15 * 60, 22 * 60 + 30])
             NotificationSettingsCompanion.insert(
-              slot: slot,
               minuteOfDay: minute,
+              style: CheerStyle.comfort, // 온보딩에서 고른 스타일로 바뀐다.
             ),
         ]);
       });
@@ -45,6 +41,24 @@ class AppDatabase extends _$AppDatabase {
           cheers,
         )..where((t) => t.scheduledAt.isBiggerThanValue(DateTime.now()))).go();
       }
+      if (from < 3) {
+        // 시간대마다 하나이던 알림을 개수 제한 없이 저장하고, 하나뿐이던 스타일을
+        // 알림마다 저장한다.
+        await customStatement(
+          'ALTER TABLE notification_settings RENAME TO old_settings',
+        );
+        await m.createTable(notificationSettings);
+        // 예전에는 같은 시간의 알림을 만들 수 있었다. 켜진 쪽을 남긴다.
+        await customStatement("""
+INSERT OR IGNORE INTO notification_settings (minute_of_day, style, enabled)
+SELECT minute_of_day,
+       coalesce((SELECT style FROM user_settings), 'comfort'),
+       enabled
+FROM old_settings ORDER BY enabled DESC, minute_of_day""");
+        await customStatement('DROP TABLE old_settings');
+        await m.dropColumn(userSettings, 'style');
+        await m.dropColumn(cheers, 'slot');
+      }
     },
     beforeOpen: (details) async {
       // SQLite는 외래 키 검사가 기본으로 꺼져 있어 연결할 때마다 켜야 한다.
@@ -52,16 +66,16 @@ class AppDatabase extends _$AppDatabase {
     },
   );
 
-  /// 문구 ID별로 가장 늦은 예약 시각. 받은 응원과 발송 전 예약을 모두 포함한다.
-  Future<Map<String, DateTime>> lastUsedAtByPhrase() async {
-    final lastUsedAt = cheers.scheduledAt.max();
-    final query = selectOnly(cheers)
-      ..addColumns([cheers.phraseId, lastUsedAt])
-      ..groupBy([cheers.phraseId]);
-    return {
-      for (final row in await query.get())
-        row.read(cheers.phraseId)!: row.read(lastUsedAt)!,
-    };
+  /// 문구 ID별 예약 시각. [since]부터 받은 응원과 발송 전 예약을 모두 포함한다.
+  Future<Map<String, List<DateTime>>> usedAtByPhrase(DateTime since) async {
+    final rows = await (select(
+      cheers,
+    )..where((t) => t.scheduledAt.isBiggerOrEqualValue(since))).get();
+    final usedAt = <String, List<DateTime>>{};
+    for (final c in rows) {
+      (usedAt[c.phraseId] ??= []).add(c.scheduledAt);
+    }
+    return usedAt;
   }
 }
 
