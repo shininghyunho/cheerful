@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +12,10 @@ import '../../../notifications/cheer_scheduler.dart';
 import '../settings_store.dart';
 import 'style_picker.dart';
 
+/// 끌고 있는 알림. [angle]은 손가락을 따라가는 버튼의 각도이고, 손을 떼면 null이
+/// 된다. [minute]은 손을 뗐을 때 저장할 시간이다.
+typedef _Drag = ({int id, double? angle, int minute});
+
 /// 24시간 시계에서 알림을 고르고, 추가하고, 바꾸고, 지운다. 바꾸면 바로 저장된다.
 class CheerClock extends ConsumerStatefulWidget {
   const CheerClock({super.key});
@@ -21,6 +26,9 @@ class CheerClock extends ConsumerStatefulWidget {
 
 class _CheerClockState extends ConsumerState<CheerClock> {
   int? _selectedId;
+
+  /// 손을 뗀 뒤에도 저장한 시간이 목록에 반영될 때까지 남겨 둔다.
+  _Drag? _drag;
 
   SettingsStore get _store => ref.read(settingsStoreProvider);
 
@@ -36,6 +44,38 @@ class _CheerClockState extends ConsumerState<CheerClock> {
   Future<void> _move(NotificationSetting alarm, int minutes) {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     return _store.moveTime(alarm.id, minutes);
+  }
+
+  /// 시간은 10분 단위로 바뀐다. 다른 알림이 있는 시간이면 그 바로 앞에서 멈춘다.
+  void _dragTo(
+    List<NotificationSetting> alarms,
+    NotificationSetting alarm,
+    double angle,
+  ) {
+    final taken = {
+      for (final a in alarms)
+        if (a.id != alarm.id) a.minuteOfDay,
+    };
+    final back = _turn(_Dial._timeAngle(alarm), angle) > 0 ? -10 : 10;
+    var minute = (angle * 4 / 10).round() * 10 % (24 * 60);
+    while (taken.contains(minute)) {
+      minute = (minute + back) % (24 * 60);
+    }
+    setState(() {
+      _selectedId = alarm.id;
+      _drag = (id: alarm.id, angle: angle, minute: minute);
+    });
+  }
+
+  Future<void> _endDrag(int id) async {
+    final drag = _drag;
+    if (drag == null || drag.id != id) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final released = (id: id, angle: null, minute: drag.minute);
+    setState(() => _drag = released);
+    // 원래 시간에 놓으면 저장할 것이 없어 목록도 바뀌지 않는다.
+    final changed = await _store.setTime(id, drag.minute);
+    if (!changed && mounted && _drag == released) setState(() => _drag = null);
   }
 
   Future<void> _pickTime(NotificationSetting alarm) async {
@@ -59,10 +99,12 @@ class _CheerClockState extends ConsumerState<CheerClock> {
   }
 
   Future<void> _delete(NotificationSetting alarm) async {
-    final messenger = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
+    final messenger = ScaffoldMessenger.of(context);
     final store = _store; // 다른 화면으로 옮긴 뒤에도 되돌릴 수 있다.
     final time = _timeOf(alarm).format(context);
     if (!await store.delete(alarm.id)) return;
+    // 삭제 안내가 쌓이지 않도록 마지막 것만 남긴다.
+    messenger.removeCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -77,8 +119,7 @@ class _CheerClockState extends ConsumerState<CheerClock> {
           label: '되돌리기',
           textColor: const Color(0xFFFFD9A0),
           onPressed: () async {
-            await store.restore(alarm);
-            if (mounted) _select(alarm.id);
+            if (await store.restore(alarm) && mounted) _select(alarm.id);
           },
         ),
       ),
@@ -87,6 +128,9 @@ class _CheerClockState extends ConsumerState<CheerClock> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(notificationSettingsProvider, (_, _) {
+      if (_drag?.angle == null) _drag = null;
+    });
     final alarms = ref.watch(notificationSettingsProvider);
     return switch (alarms) {
       AsyncValue(:final value?) => _clock(value),
@@ -95,7 +139,12 @@ class _CheerClockState extends ConsumerState<CheerClock> {
     };
   }
 
-  Widget _clock(List<NotificationSetting> alarms) {
+  Widget _clock(List<NotificationSetting> saved) {
+    final drag = _drag;
+    final alarms = [
+      for (final a in saved)
+        a.id == drag?.id ? a.copyWith(minuteOfDay: drag!.minute) : a,
+    ]..sort((a, b) => a.minuteOfDay.compareTo(b.minuteOfDay));
     final selected = alarms.firstWhere(
       (a) => a.id == _selectedId,
       orElse: () => alarms.first,
@@ -106,7 +155,7 @@ class _CheerClockState extends ConsumerState<CheerClock> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
           child: Text(
-            '+ 버튼으로 알림을 추가하세요.',
+            '아이콘을 끌어 시간을 바꾸고, + 버튼으로 추가하세요.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -121,7 +170,10 @@ class _CheerClockState extends ConsumerState<CheerClock> {
               child: _Dial(
                 alarms: alarms,
                 selected: selected,
+                drag: drag,
                 onSelect: _select,
+                onDrag: (alarm, angle) => _dragTo(alarms, alarm, angle),
+                onDragEnd: _endDrag,
                 onAdd: alarms.length < maxAlarms
                     ? () => _add(selected.style)
                     : null,
@@ -157,18 +209,49 @@ String _partLabel(NotificationSetting alarm) =>
       DayPart.evening => '밤',
     };
 
+/// 알림 하나를 시계에 그릴 각도. [time]은 실제 시각, [button]은 버튼의 위치다.
+/// [held]면 끌고 있는 중이다.
+typedef _Angles = ({double time, double button, bool held});
+
+/// [from]에서 [to]까지 가까운 쪽으로 도는 각도. -180 이상 180 미만이다.
+double _turn(double from, double to) => (to - from + 180) % 360 - 180;
+
+/// 알림 ID별 각도를 부드럽게 바꾼다. 끌고 있는 알림은 바로 손가락을 따라간다.
+class _AnglesTween extends Tween<Map<int, _Angles>> {
+  _AnglesTween({required super.end});
+
+  @override
+  Map<int, _Angles> lerp(double t) => {
+    for (final MapEntry(key: id, value: to) in end!.entries)
+      id: switch (begin![id]) {
+        final from? when !to.held => (
+          time: from.time + _turn(from.time, to.time) * t,
+          button: from.button + _turn(from.button, to.button) * t,
+          held: false,
+        ),
+        _ => to,
+      },
+  };
+}
+
 /// 알림이 울리는 시각을 보여주는 24시간 시계. 0시가 위쪽이다.
-class _Dial extends StatelessWidget {
+class _Dial extends StatefulWidget {
   const _Dial({
     required this.alarms,
     required this.selected,
+    required this.drag,
     required this.onSelect,
+    required this.onDrag,
+    required this.onDragEnd,
     required this.onAdd,
   });
 
   final List<NotificationSetting> alarms;
   final NotificationSetting selected;
+  final _Drag? drag;
   final ValueChanged<int> onSelect;
+  final void Function(NotificationSetting alarm, double angle) onDrag;
+  final ValueChanged<int> onDragEnd;
   final VoidCallback? onAdd;
 
   static const _size = Size(328, 328);
@@ -185,8 +268,9 @@ class _Dial extends StatelessWidget {
 
   static double _timeAngle(NotificationSetting alarm) => alarm.minuteOfDay / 4;
 
-  /// 시간이 가까워 겹치는 버튼을 양쪽으로 조금씩 벌린 각도.
-  static List<double> _spread(List<double> angles) {
+  /// 시간이 가까워 겹치는 버튼을 양쪽으로 조금씩 벌린 각도. [fixed]번째 버튼은
+  /// 움직이지 않는다.
+  static List<double> _spread(List<double> angles, int fixed) {
     final result = [...angles];
     if (result.length < 2) return result;
     for (var round = 0; round < 300; round++) {
@@ -194,34 +278,87 @@ class _Dial extends StatelessWidget {
         final next = (i + 1) % result.length;
         final gap = result[next] - result[i] + (next == 0 ? 360 : 0);
         if (gap >= _minGap) continue;
-        result[i] -= (_minGap - gap) / 2;
-        result[next] += (_minGap - gap) / 2;
+        final share = i == fixed
+            ? 0.0
+            : next == fixed
+            ? 1.0
+            : 0.5;
+        result[i] -= (_minGap - gap) * share;
+        result[next] += (_minGap - gap) * (1 - share);
       }
     }
     return result;
   }
 
   @override
+  State<_Dial> createState() => _DialState();
+}
+
+class _DialState extends State<_Dial> {
+  /// 버튼을 잡은 순간 버튼과 손가락의 각도 차이.
+  double _grab = 0;
+
+  double _fingerAngle(Offset globalPosition) {
+    final box = context.findRenderObject()! as RenderBox;
+    final offset = box.globalToLocal(globalPosition) - _Dial._center;
+    return offset.direction * 180 / pi + 90;
+  }
+
+  Map<int, _Angles> _targets() {
+    final alarms = widget.alarms;
+    final held = widget.drag?.angle;
+    final times = [
+      for (final a in alarms)
+        if (held != null && a.id == widget.drag!.id)
+          // 자정 근처에서도 알림의 순서와 각도의 순서가 같게 한다.
+          _Dial._timeAngle(a) + _turn(_Dial._timeAngle(a), held)
+        else
+          _Dial._timeAngle(a),
+    ];
+    final fixed = held == null
+        ? -1
+        : alarms.indexWhere((a) => a.id == widget.drag!.id);
+    final buttons = _Dial._spread(times, fixed);
+    return {
+      for (final (i, a) in alarms.indexed)
+        a.id: (time: times[i], button: buttons[i], held: i == fixed),
+    };
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final targets = _targets();
+    return TweenAnimationBuilder(
+      tween: _AnglesTween(end: targets),
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      builder: (context, moving, _) => _face(context, {
+        for (final MapEntry(key: id, value: target) in targets.entries)
+          id: target.held ? target : moving[id] ?? target,
+      }),
+    );
+  }
+
+  Widget _face(BuildContext context, Map<int, _Angles> angles) {
+    final _Dial(:alarms, :selected, :onAdd) = widget;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final hint = theme.textTheme.bodyMedium?.copyWith(
       color: colors.onSurfaceVariant,
     );
-    final angles = _spread([for (final a in alarms) _timeAngle(a)]);
 
     // 크기가 정해진 그림이므로 글자를 키우지 않는다. 고른 알림의 시간은 아래
     // 카드에서 큰 글자로 볼 수 있다.
     return MediaQuery.withNoTextScaling(
       child: SizedBox.fromSize(
-        size: _size,
+        size: _Dial._size,
         child: CustomPaint(
           painter: _DialPainter(
             hands: [
-              for (final (i, alarm) in alarms.indexed)
+              for (final alarm in alarms)
                 (
-                  from: _at(_timeAngle(alarm), _ringRadius),
-                  to: _at(angles[i], _buttonRadius),
+                  from: _Dial._at(angles[alarm.id]!.time, _Dial._ringRadius),
+                  to: _Dial._at(angles[alarm.id]!.button, _Dial._buttonRadius),
                   color: alarm.style.color,
                 ),
             ],
@@ -232,7 +369,7 @@ class _Dial extends StatelessWidget {
             children: [
               for (final hour in const [0, 6, 12, 18])
                 _centered(
-                  _at(hour * 15, 57),
+                  _Dial._at(hour * 15, 57),
                   const Size(40, 20),
                   ExcludeSemantics(
                     child: Center(
@@ -244,7 +381,7 @@ class _Dial extends StatelessWidget {
                   ),
                 ),
               _centered(
-                _center,
+                _Dial._center,
                 const Size(72, 60),
                 // 같은 내용을 아래 카드에서 읽어 준다.
                 ExcludeSemantics(
@@ -297,14 +434,24 @@ class _Dial extends StatelessWidget {
                   ),
                 ),
               ),
-              for (final (i, alarm) in alarms.indexed)
+              for (final alarm in alarms)
                 _centered(
-                  _at(angles[i], _buttonRadius),
-                  const Size.square(_buttonSize),
+                  // 끄는 동안 순서가 바뀌어도 같은 버튼이 손가락을 따라가게 한다.
+                  key: ValueKey(alarm.id),
+                  _Dial._at(angles[alarm.id]!.button, _Dial._buttonRadius),
+                  const Size.square(_Dial._buttonSize),
                   _AlarmButton(
                     alarm: alarm,
                     selected: alarm.id == selected.id,
-                    onTap: () => onSelect(alarm.id),
+                    onTap: () => widget.onSelect(alarm.id),
+                    onDragStart: (details) => _grab =
+                        angles[alarm.id]!.button -
+                        _fingerAngle(details.globalPosition),
+                    onDragUpdate: (details) => widget.onDrag(
+                      alarm,
+                      (_fingerAngle(details.globalPosition) + _grab) % 360,
+                    ),
+                    onDragEnd: (_) => widget.onDragEnd(alarm.id),
                   ),
                 ),
             ],
@@ -314,8 +461,9 @@ class _Dial extends StatelessWidget {
     );
   }
 
-  static Widget _centered(Offset center, Size size, Widget child) =>
+  static Widget _centered(Offset center, Size size, Widget child, {Key? key}) =>
       Positioned.fromRect(
+        key: key,
         rect: Rect.fromCenter(
           center: center,
           width: size.width,
@@ -377,11 +525,17 @@ class _AlarmButton extends StatelessWidget {
     required this.alarm,
     required this.selected,
     required this.onTap,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
   });
 
   final NotificationSetting alarm;
   final bool selected;
   final VoidCallback onTap;
+  final GestureDragStartCallback onDragStart;
+  final GestureDragUpdateCallback onDragUpdate;
+  final GestureDragEndCallback onDragEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -402,10 +556,21 @@ class _AlarmButton extends StatelessWidget {
                   : Colors.white,
             ),
           ),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: Icon(alarm.style.icon, size: 22, color: Colors.white),
+          // 가로와 세로를 따로 받아야 화면 스크롤보다 먼저 끌기로 인식된다.
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            dragStartBehavior: DragStartBehavior.down,
+            onHorizontalDragStart: onDragStart,
+            onHorizontalDragUpdate: onDragUpdate,
+            onHorizontalDragEnd: onDragEnd,
+            onVerticalDragStart: onDragStart,
+            onVerticalDragUpdate: onDragUpdate,
+            onVerticalDragEnd: onDragEnd,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: Icon(alarm.style.icon, size: 22, color: Colors.white),
+            ),
           ),
         ),
       ),

@@ -21,7 +21,10 @@ void main() {
       ),
     );
   });
-  tearDown(() => db.close());
+  tearDown(() {
+    store.dispose();
+    return db.close();
+  });
 
   Future<List<NotificationSetting>> alarms() =>
       db.select(db.notificationSettings).get();
@@ -64,8 +67,28 @@ void main() {
     await store.setEnabled(id, false);
     final before = await alarms();
     await store.delete(id);
-    await store.restore(before.singleWhere((a) => a.id == id));
+    expect(await store.restore(before.singleWhere((a) => a.id == id)), isTrue);
     expect(await alarms(), before);
+  });
+
+  test('되돌리기 전에 5개가 찼으면 되돌리지 않는다', () async {
+    final deleted = (await alarms()).singleWhere((a) => a.minuteOfDay == 900);
+    await store.delete(deleted.id);
+    for (var i = 0; i < 3; i++) {
+      await store.add(CheerStyle.quote);
+    }
+    final before = await alarms();
+    expect(before, hasLength(5));
+    expect(await store.restore(deleted), isFalse);
+    expect(await alarms(), before);
+  });
+
+  test('되돌릴 시간에 다른 알림이 있으면 되돌리지 않는다', () async {
+    final deleted = (await alarms()).singleWhere((a) => a.minuteOfDay == 900);
+    await store.delete(deleted.id);
+    await store.setTime(await idAt(480), 900);
+    expect(await store.restore(deleted), isFalse);
+    expect(await minutes(), [900, 1350]);
   });
 
   test('스타일은 고른 알림만 바뀐다', () async {

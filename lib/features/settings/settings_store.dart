@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:drift/drift.dart';
@@ -10,12 +11,26 @@ import '../../notifications/notification_gateway.dart';
 
 const _minutesPerDay = 24 * 60;
 
+/// 알림 설정을 마지막으로 바꾼 뒤 알림을 다시 예약할 때까지 기다리는 시간.
+const syncDelay = Duration(seconds: 1);
+
 /// 알림 설정을 저장하고, 바뀐 설정으로 알림을 다시 예약한다.
 class SettingsStore {
   SettingsStore({required this._db, required this._scheduler});
 
   final AppDatabase _db;
   final CheerScheduler _scheduler;
+  Timer? _syncTimer;
+
+  void dispose() => _syncTimer?.cancel();
+
+  /// 알림 수백 개를 다시 예약하는 일은 오래 걸린다. 화면이 기다리지 않게 하고,
+  /// 연달아 바꾸면 마지막에 한 번만 예약한다. 그 전에 앱이 종료되면 다음에 앱을
+  /// 열 때 예약한다.
+  void _syncLater() {
+    _syncTimer?.cancel();
+    _syncTimer = Timer(syncDelay, _scheduler.sync);
+  }
 
   /// 온보딩을 끝낸다. 이때부터 알림이 예약된다.
   Future<void> finishOnboarding() async {
@@ -33,7 +48,7 @@ class SettingsStore {
     await _db
         .update(_db.notificationSettings)
         .write(NotificationSettingsCompanion(style: Value(style)));
-    await _scheduler.sync();
+    _syncLater();
   }
 
   Future<void> setStyle(int id, CheerStyle style) =>
@@ -53,7 +68,7 @@ class SettingsStore {
       );
       return true;
     });
-    if (changed) await _scheduler.sync();
+    if (changed) _syncLater();
     return changed;
   }
 
@@ -71,7 +86,7 @@ class SettingsStore {
         NotificationSettingsCompanion(minuteOfDay: Value(minute)),
       );
     });
-    await _scheduler.sync();
+    _syncLater();
   }
 
   /// 07시~22시 정각 중 다른 알림과 가장 멀리 떨어진 시간에 알림을 추가한다.
@@ -96,7 +111,7 @@ class SettingsStore {
             ),
           );
     });
-    if (id != null) await _scheduler.sync();
+    if (id != null) _syncLater();
     return id;
   }
 
@@ -109,14 +124,24 @@ class SettingsStore {
       )..where((t) => t.id.equals(id))).go();
       return count > 0;
     });
-    if (deleted) await _scheduler.sync();
+    if (deleted) _syncLater();
     return deleted;
   }
 
-  /// 지운 알림을 되돌린다.
-  Future<void> restore(NotificationSetting alarm) async {
-    await _db.into(_db.notificationSettings).insert(alarm);
-    await _scheduler.sync();
+  /// 지운 알림을 되돌린다. 그사이 알림이 [maxAlarms]개가 되었거나 같은 시간의
+  /// 알림이 생겼으면 되돌리지 않고 false를 돌려준다.
+  Future<bool> restore(NotificationSetting alarm) async {
+    final restored = await _db.transaction(() async {
+      final alarms = await _alarms();
+      if (alarms.length >= maxAlarms ||
+          alarms.any((a) => a.minuteOfDay == alarm.minuteOfDay)) {
+        return false;
+      }
+      await _db.into(_db.notificationSettings).insert(alarm);
+      return true;
+    });
+    if (restored) _syncLater();
+    return restored;
   }
 
   Future<List<NotificationSetting>> _alarms() =>
@@ -129,16 +154,18 @@ class SettingsStore {
 
   Future<void> _update(int id, NotificationSettingsCompanion change) async {
     await _write(id, change);
-    await _scheduler.sync();
+    _syncLater();
   }
 }
 
-final settingsStoreProvider = Provider<SettingsStore>(
-  (ref) => SettingsStore(
+final settingsStoreProvider = Provider<SettingsStore>((ref) {
+  final store = SettingsStore(
     db: ref.watch(databaseProvider),
     scheduler: ref.watch(cheerSchedulerProvider),
-  ),
-);
+  );
+  ref.onDispose(store.dispose);
+  return store;
+});
 
 /// 온보딩을 마쳤는지.
 final onboardedProvider = StreamProvider<bool>((ref) {
