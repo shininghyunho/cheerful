@@ -44,7 +44,16 @@
 | `pubspec.yaml`의 `+` 뒤 숫자(versionCode)를 올린다 | 값이 더 낮으면 Android가 설치를 거부한다 |
 | 이전 릴리스와 같은 키로 서명한다 | Android가 덮어 설치를 거부한다. 앱을 지우고 다시 설치해야 하고, 기록을 잃을 수 있다 |
 
-릴리스 APK는 `flutter build apk --release`로 만들고, 빌드하는 컴퓨터의 `~/.android/debug.keystore`로 서명된다. 이 파일은 컴퓨터마다 다르므로, 다른 컴퓨터에서 릴리스하려면 같은 파일을 옮겨야 한다. 파일은 따로 백업하고 저장소에는 올리지 않는다.
+릴리스는 [`release.yml`](../../.github/workflows/release.yml)이 만든다. `pubspec.yaml`의 버전을 올려 `main`에 머지한 뒤, 그 커밋에 태그를 붙여 푸시한다.
+
+```sh
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+워크플로는 위 조건과 코드 검사, 테스트를 확인하고, 하나라도 틀리면 게시하지 않는다. 버전을 고쳐 다시 시도할 때는 잘못 올린 태그를 먼저 지운다(`git push origin :v1.2.0`, `git tag -d v1.2.0`).
+
+서명에는 v1.1.0을 빌드한 컴퓨터의 `~/.android/debug.keystore`를 쓴다. 같은 파일을 base64 문자열로 바꿔 GitHub Actions secret `ANDROID_KEYSTORE_BASE64`에 넣어 두었다. secret은 다시 꺼내 볼 수 없으므로 파일은 따로 백업하고, 저장소에는 올리지 않는다.
 
 서명 키의 인증서 SHA-256: `2b9c9441…6f020eb7`
 

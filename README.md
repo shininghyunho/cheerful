@@ -16,7 +16,7 @@ PR을 올리거나 `main`에 푸시하면 GitHub Actions가 코드 검사, 테�
 
 ## 릴리스
 
-앱이 GitHub 최신 릴리스로 업데이트하므로, 올리기 전에 [지켜야 할 조건](docs/adr/005-GitHub-릴리스로-앱-내-업데이트.md#릴리스할-때-지켜야-할-것)을 확인한다.
+`pubspec.yaml`의 버전을 올려 `main`에 머지한 뒤 `v1.2.0`처럼 같은 버전의 태그를 푸시하면, GitHub Actions가 APK를 빌드해 릴리스로 게시한다([`release.yml`](.github/workflows/release.yml)). 앱이 이 릴리스로 업데이트하므로, [지켜야 할 조건](docs/adr/005-GitHub-릴리스로-앱-내-업데이트.md#릴리스할-때-지켜야-할-것)이 틀리면 게시되지 않는다.
 
 ## 폴더 구조
 
