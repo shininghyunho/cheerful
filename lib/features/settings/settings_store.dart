@@ -43,6 +43,13 @@ class SettingsStore {
     await _scheduler.sync();
   }
 
+  Future<void> setNotificationMode(NotificationMode mode) async {
+    await _db
+        .update(_db.userSettings)
+        .write(UserSettingsCompanion(notificationMode: Value(mode)));
+    _syncLater();
+  }
+
   /// 모든 알림의 스타일을 바꾼다.
   Future<void> setAllStyles(CheerStyle style) async {
     await _db
@@ -174,6 +181,14 @@ final onboardedProvider = StreamProvider<bool>((ref) {
       .select(db.userSettings)
       .watchSingleOrNull()
       .map((row) => row != null);
+});
+
+final notificationModeProvider = StreamProvider<NotificationMode>((ref) {
+  final db = ref.watch(databaseProvider);
+  return db
+      .select(db.userSettings)
+      .watchSingleOrNull()
+      .map((row) => row?.notificationMode ?? NotificationMode.sound);
 });
 
 /// 알림 목록. 이른 시간 순서.

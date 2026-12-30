@@ -655,6 +655,30 @@ void main() {
     return gesture;
   }
 
+  testWidgets('설정에서 고른 알림 방식이 남은 예약에 반영된다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+
+    await tester.scrollUntilVisible(
+      find.text('무음'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tapVisible(tester, find.text('무음'));
+    await waitForSync(tester);
+
+    expect(
+      tester
+          .widget<RadioGroup<NotificationMode>>(
+            find.byType(RadioGroup<NotificationMode>),
+          )
+          .groupValue,
+      NotificationMode.silent,
+    );
+    expect(gateway.modes.values.toSet(), {NotificationMode.silent});
+  });
+
   testWidgets('시계의 아이콘을 끌면 시간이 바뀐다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);

@@ -405,4 +405,29 @@ void main() {
     expect((await cheers()).map(minuteOf).toSet(), {570, 900, 1350});
     await expectDeviceMatchesDb();
   });
+
+  test('알림 모드를 바꾸면 남은 알림을 모두 새 모드로 다시 예약한다', () async {
+    await setStyle(CheerStyle.comfort);
+    await scheduler.sync();
+    expect(gateway.modes.values.toSet(), {NotificationMode.sound});
+    final ids = gateway.scheduled.keys.toSet();
+    final calls = gateway.scheduleCalls;
+
+    await db
+        .update(db.userSettings)
+        .write(
+          const UserSettingsCompanion(
+            notificationMode: Value(NotificationMode.silent),
+          ),
+        );
+    await scheduler.sync();
+
+    expect(gateway.scheduled.keys.toSet(), ids);
+    expect(gateway.scheduleCalls, calls + ids.length);
+    expect(
+      {for (final id in ids) gateway.modes[id]},
+      {NotificationMode.silent},
+    );
+    await expectDeviceMatchesDb();
+  });
 }

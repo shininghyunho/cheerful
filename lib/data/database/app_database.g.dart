@@ -21,7 +21,20 @@ class $UserSettingsTable extends UserSettings
     clientDefault: () => 1,
   );
   @override
-  List<GeneratedColumn> get $columns => [id];
+  late final GeneratedColumnWithTypeConverter<NotificationMode, String>
+  notificationMode =
+      GeneratedColumn<String>(
+        'notification_mode',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: Constant(NotificationMode.sound.name),
+      ).withConverter<NotificationMode>(
+        $UserSettingsTable.$converternotificationMode,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [id, notificationMode];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -50,6 +63,12 @@ class $UserSettingsTable extends UserSettings
         DriftSqlType.int,
         data['${effectivePrefix}id'],
       )!,
+      notificationMode: $UserSettingsTable.$converternotificationMode.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}notification_mode'],
+        )!,
+      ),
     );
   }
 
@@ -57,20 +76,36 @@ class $UserSettingsTable extends UserSettings
   $UserSettingsTable createAlias(String alias) {
     return $UserSettingsTable(attachedDatabase, alias);
   }
+
+  static JsonTypeConverter2<NotificationMode, String, String>
+  $converternotificationMode = const EnumNameConverter<NotificationMode>(
+    NotificationMode.values,
+  );
 }
 
 class UserSetting extends DataClass implements Insertable<UserSetting> {
   final int id;
-  const UserSetting({required this.id});
+
+  /// 모든 알림에 같은 방식을 쓴다.
+  final NotificationMode notificationMode;
+  const UserSetting({required this.id, required this.notificationMode});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
+    {
+      map['notification_mode'] = Variable<String>(
+        $UserSettingsTable.$converternotificationMode.toSql(notificationMode),
+      );
+    }
     return map;
   }
 
   UserSettingsCompanion toCompanion(bool nullToAbsent) {
-    return UserSettingsCompanion(id: Value(id));
+    return UserSettingsCompanion(
+      id: Value(id),
+      notificationMode: Value(notificationMode),
+    );
   }
 
   factory UserSetting.fromJson(
@@ -78,44 +113,86 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
     ValueSerializer? serializer,
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return UserSetting(id: serializer.fromJson<int>(json['id']));
+    return UserSetting(
+      id: serializer.fromJson<int>(json['id']),
+      notificationMode: $UserSettingsTable.$converternotificationMode.fromJson(
+        serializer.fromJson<String>(json['notificationMode']),
+      ),
+    );
   }
   @override
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{'id': serializer.toJson<int>(id)};
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'notificationMode': serializer.toJson<String>(
+        $UserSettingsTable.$converternotificationMode.toJson(notificationMode),
+      ),
+    };
   }
 
-  UserSetting copyWith({int? id}) => UserSetting(id: id ?? this.id);
+  UserSetting copyWith({int? id, NotificationMode? notificationMode}) =>
+      UserSetting(
+        id: id ?? this.id,
+        notificationMode: notificationMode ?? this.notificationMode,
+      );
   UserSetting copyWithCompanion(UserSettingsCompanion data) {
-    return UserSetting(id: data.id.present ? data.id.value : this.id);
+    return UserSetting(
+      id: data.id.present ? data.id.value : this.id,
+      notificationMode: data.notificationMode.present
+          ? data.notificationMode.value
+          : this.notificationMode,
+    );
   }
 
   @override
   String toString() {
     return (StringBuffer('UserSetting(')
-          ..write('id: $id')
+          ..write('id: $id, ')
+          ..write('notificationMode: $notificationMode')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => id.hashCode;
+  int get hashCode => Object.hash(id, notificationMode);
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || (other is UserSetting && other.id == this.id);
+      identical(this, other) ||
+      (other is UserSetting &&
+          other.id == this.id &&
+          other.notificationMode == this.notificationMode);
 }
 
 class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
   final Value<int> id;
-  const UserSettingsCompanion({this.id = const Value.absent()});
-  UserSettingsCompanion.insert({this.id = const Value.absent()});
-  static Insertable<UserSetting> custom({Expression<int>? id}) {
-    return RawValuesInsertable({if (id != null) 'id': id});
+  final Value<NotificationMode> notificationMode;
+  const UserSettingsCompanion({
+    this.id = const Value.absent(),
+    this.notificationMode = const Value.absent(),
+  });
+  UserSettingsCompanion.insert({
+    this.id = const Value.absent(),
+    this.notificationMode = const Value.absent(),
+  });
+  static Insertable<UserSetting> custom({
+    Expression<int>? id,
+    Expression<String>? notificationMode,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (notificationMode != null) 'notification_mode': notificationMode,
+    });
   }
 
-  UserSettingsCompanion copyWith({Value<int>? id}) {
-    return UserSettingsCompanion(id: id ?? this.id);
+  UserSettingsCompanion copyWith({
+    Value<int>? id,
+    Value<NotificationMode>? notificationMode,
+  }) {
+    return UserSettingsCompanion(
+      id: id ?? this.id,
+      notificationMode: notificationMode ?? this.notificationMode,
+    );
   }
 
   @override
@@ -124,13 +201,21 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     if (id.present) {
       map['id'] = Variable<int>(id.value);
     }
+    if (notificationMode.present) {
+      map['notification_mode'] = Variable<String>(
+        $UserSettingsTable.$converternotificationMode.toSql(
+          notificationMode.value,
+        ),
+      );
+    }
     return map;
   }
 
   @override
   String toString() {
     return (StringBuffer('UserSettingsCompanion(')
-          ..write('id: $id')
+          ..write('id: $id, ')
+          ..write('notificationMode: $notificationMode')
           ..write(')'))
         .toString();
   }
@@ -1342,9 +1427,15 @@ abstract class _$AppDatabase extends GeneratedDatabase {
 }
 
 typedef $$UserSettingsTableCreateCompanionBuilder =
-    UserSettingsCompanion Function({Value<int> id});
+    UserSettingsCompanion Function({
+      Value<int> id,
+      Value<NotificationMode> notificationMode,
+    });
 typedef $$UserSettingsTableUpdateCompanionBuilder =
-    UserSettingsCompanion Function({Value<int> id});
+    UserSettingsCompanion Function({
+      Value<int> id,
+      Value<NotificationMode> notificationMode,
+    });
 
 class $$UserSettingsTableFilterComposer
     extends Composer<_$AppDatabase, $UserSettingsTable> {
@@ -1358,6 +1449,12 @@ class $$UserSettingsTableFilterComposer
   ColumnFilters<int> get id => $composableBuilder(
     column: $table.id,
     builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<NotificationMode, NotificationMode, String>
+  get notificationMode => $composableBuilder(
+    column: $table.notificationMode,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 }
 
@@ -1374,6 +1471,11 @@ class $$UserSettingsTableOrderingComposer
     column: $table.id,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get notificationMode => $composableBuilder(
+    column: $table.notificationMode,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$UserSettingsTableAnnotationComposer
@@ -1387,6 +1489,12 @@ class $$UserSettingsTableAnnotationComposer
   });
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<NotificationMode, String>
+  get notificationMode => $composableBuilder(
+    column: $table.notificationMode,
+    builder: (column) => column,
+  );
 }
 
 class $$UserSettingsTableTableManager
@@ -1418,10 +1526,22 @@ class $$UserSettingsTableTableManager
               $$UserSettingsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$UserSettingsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({Value<int> id = const Value.absent()}) =>
-              UserSettingsCompanion(id: id),
-          createCompanionCallback: ({Value<int> id = const Value.absent()}) =>
-              UserSettingsCompanion.insert(id: id),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<NotificationMode> notificationMode = const Value.absent(),
+              }) => UserSettingsCompanion(
+                id: id,
+                notificationMode: notificationMode,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<NotificationMode> notificationMode = const Value.absent(),
+              }) => UserSettingsCompanion.insert(
+                id: id,
+                notificationMode: notificationMode,
+              ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (

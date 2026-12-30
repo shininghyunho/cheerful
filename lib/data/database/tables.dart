@@ -13,6 +13,11 @@ class UserSettings extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
+
+  /// 모든 알림에 같은 방식을 쓴다.
+  TextColumn get notificationMode => textEnum<NotificationMode>().withDefault(
+    Constant(NotificationMode.sound.name),
+  )();
 }
 
 /// 매일 울리는 알림. DB를 처음 만들 때 기본값 3행이 들어간다.

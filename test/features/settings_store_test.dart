@@ -62,6 +62,15 @@ void main() {
     expect((await minutes()).toSet(), hasLength(10));
   });
 
+  test('알림 모드는 소리로 시작하고 바꾸면 저장한다', () async {
+    Future<NotificationMode> mode() async =>
+        (await db.select(db.userSettings).getSingle()).notificationMode;
+    await db.into(db.userSettings).insert(UserSettingsCompanion.insert());
+    expect(await mode(), NotificationMode.sound);
+    await store.setNotificationMode(NotificationMode.vibrate);
+    expect(await mode(), NotificationMode.vibrate);
+  });
+
   test('마지막 알림 하나는 지울 수 없다', () async {
     expect(await store.delete(await idAt(480)), isTrue);
     expect(await store.delete(await idAt(900)), isTrue);
