@@ -31,9 +31,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Widget build(BuildContext context) {
     return SceneScaffold(
       appBar: AppBar(title: const Text('응원 기록')),
-      body: switch (ref.watch(historyProvider)) {
-        AsyncData(value: []) => const Center(child: Text('아직 받은 응원이 없어요.')),
-        AsyncData(:final value) => _HistoryList(entries: value),
+      body: switch (ref.watch(historyCountProvider)) {
+        AsyncData(value: 0) => const Center(child: Text('아직 받은 응원이 없어요.')),
+        AsyncData(:final value) => ListView.builder(
+          itemCount: value,
+          itemBuilder: (context, index) =>
+              _HistoryItemView(index: index, count: value),
+        ),
         AsyncError() => const Center(child: Text('응원 기록을 불러오지 못했습니다.')),
         _ => const Center(child: CircularProgressIndicator()),
       },
@@ -41,28 +45,60 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 }
 
-class _HistoryList extends StatelessWidget {
-  const _HistoryList({required this.entries});
+/// 최신순으로 [index]번째 기록. 자기가 속한 페이지를 구독한다.
+class _HistoryItemView extends ConsumerWidget {
+  const _HistoryItemView({required this.index, required this.count});
 
-  final List<HistoryEntry> entries;
+  final int index;
+  final int count;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = index ~/ historyPageSize;
+    // 앞뒤 페이지를 미리 읽는다. 위로 올릴 때 항목이 화면에 들어온 뒤에 읽으면
+    // 높이가 바뀌면서 보고 있던 위치가 밀린다.
+    for (final neighbor in [page - 1, page + 1]) {
+      if (neighbor >= 0 && neighbor * historyPageSize < count) {
+        ref.listen(historyPageProvider(neighbor), (_, _) {});
+      }
+    }
+
+    final provider = historyPageProvider(page);
+    final items = ref.watch(provider);
+    if (items.hasError) {
+      return _MessageTile(
+        '불러오지 못했습니다. 눌러서 다시 시도하세요.',
+        onTap: () => ref.invalidate(provider),
+      );
+    }
+    // 새 응원이 도착하면 전체 개수가 페이지보다 먼저 바뀌어 항목이 아직 없을 수
+    // 있다.
+    final item = items.value?.elementAtOrNull(index % historyPageSize);
+    if (item == null) return const _MessageTile('불러오는 중…');
+
+    final (:entry, :startsDate) = item;
+    if (!startsDate) return _HistoryTile(entry);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [_DateHeader(entry.cheer.scheduledAt), _HistoryTile(entry)],
+    );
+  }
+}
+
+/// 기록 대신 읽기 상태를 알리는 항목.
+class _MessageTile extends StatelessWidget {
+  const _MessageTile(this.message, {this.onTap});
+
+  final String message;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      itemCount: entries.length,
-      itemBuilder: (context, index) {
-        final entry = entries[index];
-        final date = entry.cheer.scheduledAt;
-        // 최신순이므로 바로 위 항목과 날짜가 다르면 새로운 날짜의 시작이다.
-        final startsDate =
-            index == 0 ||
-            !DateUtils.isSameDay(entries[index - 1].cheer.scheduledAt, date);
-        if (!startsDate) return _HistoryTile(entry);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [_DateHeader(date), _HistoryTile(entry)],
-        );
-      },
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: GlassCard(
+        child: ListTile(title: Text(message), onTap: onTap),
+      ),
     );
   }
 }

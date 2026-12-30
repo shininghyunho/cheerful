@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,6 +11,7 @@ import 'package:cheerful/data/database/enums.dart';
 import 'package:cheerful/data/phrases/cheer_phrase.dart';
 import 'package:cheerful/features/cheer/widgets/heart_reaction.dart';
 import 'package:cheerful/features/cheer/widgets/phrase_text.dart';
+import 'package:cheerful/features/history/history_store.dart';
 import 'package:cheerful/features/home/home_screen.dart';
 import 'package:cheerful/features/home/latest_cheer_card.dart';
 import 'package:cheerful/features/update/update_controller.dart';
@@ -18,6 +20,7 @@ import 'package:drift/drift.dart' show DatabaseConnection, Value;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -70,6 +73,7 @@ void main() {
   Future<void> pumpApp(
     WidgetTester tester, {
     DayPart part = DayPart.morning,
+    List<Override> overrides = const [],
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -80,6 +84,7 @@ void main() {
           notificationGatewayProvider.overrideWithValue(gateway),
           appVersionProvider.overrideWith((ref) => '1.0.0'),
           updateControllerProvider.overrideWith(() => updater),
+          ...overrides,
         ],
         child: const CheerfulApp(),
       ),
@@ -569,6 +574,222 @@ void main() {
     );
     await openHistory(tester);
     expect(findPhrase(firstPhrase), findsOneWidget);
+  });
+
+  /// 하루에 3개씩 최신순으로 [count]개를 저장하고, 최신순 ID 목록을 반환한다.
+  ///
+  /// 문구 길이가 달라 항목마다 높이가 다르다.
+  Future<List<int>> insertManyHistory(int count) async {
+    final ids = <int>[];
+    for (var i = 0; i < count; i++) {
+      ids.add(
+        await insertHistory(
+          phrases[i % phrases.length].id,
+          DateTime(2026, 12, 1 - i ~/ 3, 22 - i % 3 * 7),
+        ),
+      );
+    }
+    return ids;
+  }
+
+  final historyList = find.byType(ListView);
+
+  ScrollPosition historyPosition(WidgetTester tester) => tester
+      .state<ScrollableState>(
+        find.descendant(of: historyList, matching: find.byType(Scrollable)),
+      )
+      .position;
+
+  /// 화면에 만들어진 문구와 세로 위치.
+  Map<String, double> phrasePositions(WidgetTester tester) => {
+    for (final element
+        in find
+            .descendant(of: historyList, matching: find.byType(PhraseText))
+            .evaluate())
+      (element.widget as PhraseText).text: tester
+          .getTopLeft(find.byWidget(element.widget))
+          .dy,
+  };
+
+  /// [delta]만큼 반복해서 움직이며 끝까지 가고, 지나온 문구를 모두 모은다.
+  /// 움직인 거리와 항목이 이동한 거리가 다르면 실패한다.
+  Future<Set<String>> scrollToEnd(WidgetTester tester, double delta) async {
+    final position = historyPosition(tester);
+    var shown = phrasePositions(tester);
+    final seen = {...shown.keys};
+    while (delta > 0
+        ? position.pixels < position.maxScrollExtent
+        : position.pixels > 0) {
+      final before = position.pixels;
+      position.jumpTo(
+        (before + delta).clamp(0, position.maxScrollExtent).toDouble(),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('불러오는 중…'), findsNothing);
+      final moved = position.pixels - before;
+      final next = phrasePositions(tester);
+      for (final MapEntry(:key, :value) in next.entries) {
+        if (shown[key] case final old?) {
+          expect(value, moreOrLessEquals(old - moved, epsilon: 0.1));
+        }
+      }
+      shown = next;
+      seen.addAll(shown.keys);
+    }
+    return seen;
+  }
+
+  for (final count in [historyPageSize, historyPageSize + 1]) {
+    testWidgets('기록이 $count개면 $count개가 모두 나온다', (tester) async {
+      await finishOnboarding();
+      await insertManyHistory(count);
+      await pumpApp(tester);
+      await openHistory(tester);
+      expect(await scrollToEnd(tester, 200), {
+        for (final phrase in phrases.take(count)) phrase.text,
+      });
+    });
+  }
+
+  testWidgets('끝까지 내렸다가 올려도 빠지거나 튀지 않고, 멀어진 페이지는 해제된다', (tester) async {
+    const count = historyPageSize * 6;
+    await finishOnboarding();
+    await insertManyHistory(count);
+    await pumpApp(tester);
+    await openHistory(tester);
+    final container = ProviderScope.containerOf(tester.element(historyList));
+    List<int> loadedPages() => [
+      for (var page = 0; page < 6; page++)
+        if (container.read(historyPageProvider(page).exists)) page,
+    ];
+    final all = {for (final phrase in phrases.take(count)) phrase.text};
+    expect(loadedPages(), [0, 1]);
+
+    expect(await scrollToEnd(tester, 200), all);
+    await tester.pumpAndSettle();
+    expect(loadedPages(), [4, 5]);
+
+    expect(await scrollToEnd(tester, -200), all);
+    await tester.pumpAndSettle();
+    expect(loadedPages(), [0, 1]);
+  });
+
+  test('페이지가 나뉘어도 항목은 한 번씩 나오고 날짜는 바뀔 때만 표시한다', () async {
+    // 첫 페이지는 날짜가 바뀌는 곳에서, 둘째 페이지는 같은 날짜 중간에서 끝난다.
+    final ids = await insertManyHistory(historyPageSize);
+    for (var i = 0; i < historyPageSize + 1; i++) {
+      ids.add(await insertHistory('advice-001', DateTime(2026, 1, 2, 8, -i)));
+    }
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        phrasesProvider.overrideWith((ref) => phrases),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final pages = <List<HistoryItem>>[];
+    for (var page = 0; page < 3; page++) {
+      container.listen(historyPageProvider(page), (_, _) {});
+      pages.add(await container.read(historyPageProvider(page).future));
+    }
+    expect([for (final page in pages) page.length], [30, 30, 1]);
+    expect([
+      for (final item in pages.expand((page) => page)) item.entry.cheer.id,
+    ], ids);
+    expect(
+      [for (final item in pages[0]) item.startsDate],
+      [for (var i = 0; i < historyPageSize; i++) i % 3 == 0],
+    );
+    expect(pages[1].first.startsDate, isTrue);
+    expect(pages[1].skip(1).any((item) => item.startsDate), isFalse);
+    expect(pages[2].single.startsDate, isFalse);
+  });
+
+  testWidgets('뒤쪽 기록에 반응하고 돌아오면 바로 표시되고 스크롤 위치가 유지된다', (tester) async {
+    await finishOnboarding();
+    final ids = await insertManyHistory(historyPageSize * 3);
+    await pumpApp(tester);
+    await openHistory(tester);
+    final target = findPhrase(phrases[45].text);
+    await tester.scrollUntilVisible(
+      target,
+      200,
+      scrollable: find.descendant(
+        of: historyList,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final offset = historyPosition(tester).pixels;
+    expect(offset, greaterThan(0));
+
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('좋아요'));
+    await tester.tap(find.byTooltip('좋아요'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    expect((await db.select(db.reactions).getSingle()).cheerId, ids[45]);
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(historyPosition(tester).pixels, offset);
+  });
+
+  testWidgets('기록을 보는 중에 새 응원이 오면 맨 위에 나오고 빠지는 항목이 없다', (tester) async {
+    await finishOnboarding();
+    await insertManyHistory(historyPageSize);
+    await pumpApp(tester);
+    await openHistory(tester);
+    await insertHistory(phrases[historyPageSize].id, DateTime(2026, 12, 2));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<PhraseText>(find.byType(PhraseText).first).text,
+      phrases[historyPageSize].text,
+    );
+    expect(await scrollToEnd(tester, 200), {
+      for (final phrase in phrases.take(historyPageSize + 1)) phrase.text,
+    });
+  });
+
+  testWidgets('페이지를 읽는 동안과 실패했을 때를 표시하고, 누르면 다시 읽는다', (tester) async {
+    await finishOnboarding();
+    await insertHistory('advice-001', DateTime(2026, 12, 1, 8));
+    final entry = (
+      cheer: await db.select(db.cheers).getSingle(),
+      phrase: phrases.firstWhere((p) => p.id == 'advice-001'),
+      reaction: null,
+    );
+    var page = StreamController<List<HistoryItem>>();
+    await pumpApp(
+      tester,
+      overrides: [historyPageProvider.overrideWith((ref, _) => page.stream)],
+    );
+    await openHistory(tester);
+    expect(find.text('불러오는 중…'), findsOneWidget);
+
+    page.addError(Exception('읽기 실패'));
+    await tester.pumpAndSettle();
+    const failed = '불러오지 못했습니다. 눌러서 다시 시도하세요.';
+    expect(find.text(failed), findsOneWidget);
+
+    page = StreamController()..add([(entry: entry, startsDate: true)]);
+    await tapText(tester, failed);
+    expect(findPhrase(firstPhrase), findsOneWidget);
+    expect(find.text(failed), findsNothing);
+  });
+
+  testWidgets('홈은 앱에 문구가 없는 응원을 건너뛰고 최근 응원을 보여준다', (tester) async {
+    await finishOnboarding();
+    await insertHistory('advice-002', DateTime(2026, 11, 30, 8));
+    await insertHistory('advice-001', DateTime(2026, 12, 1, 8));
+    await insertHistory('없는-문구', DateTime(2026, 12, 2, 8));
+    await pumpApp(tester);
+    expect(findPhrase(firstPhrase), findsOneWidget);
+    expect(find.byType(PhraseText), findsOneWidget);
   });
 
   testWidgets('응원에 반응하고 홈으로 돌아오면 경험치가 올라 있다', (tester) async {
