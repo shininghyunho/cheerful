@@ -6,8 +6,20 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('누적 경험치 100과 400에서 레벨이 오른다', () {
-    expect([0, 99, 100, 399, 400, 9999].map(levelFor), [1, 1, 2, 2, 3, 3]);
+  test('경험치 100마다 레벨이 끝없이 오른다', () {
+    expect([0, 99, 100, 199, 200, 2900, 1000000].map(levelFor), [
+      1,
+      1,
+      2,
+      2,
+      3,
+      30,
+      10001,
+    ]);
+  });
+
+  test('레벨 10과 30에서 캐릭터 단계가 바뀐다', () {
+    expect([1, 9, 10, 29, 30, 10001].map(stageFor), [1, 1, 2, 2, 3, 3]);
   });
 
   group('경험치 지급', () {

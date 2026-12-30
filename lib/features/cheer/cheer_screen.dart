@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/glass_card.dart';
+import '../../app/scene_scaffold.dart';
 import '../../data/database/app_database.dart';
 import '../../data/phrases/cheer_phrase.dart';
-import 'widgets/cheer_image.dart';
+import '../character/character_view.dart';
+import 'widgets/phrase_text.dart';
 import 'widgets/reaction_section.dart';
 
 /// 받은 응원의 문구. 응원이나 문구가 없으면 null.
@@ -26,7 +29,7 @@ class CheerScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
+    return SceneScaffold(
       appBar: AppBar(title: const Text('도착한 응원')),
       body: switch (ref.watch(_receivedPhraseProvider(cheerId))) {
         AsyncData(value: final phrase?) => _CheerDetail(
@@ -57,19 +60,35 @@ class _CheerDetail extends StatelessWidget {
         top: false,
         child: Column(
           children: [
-            CheerImage(style: phrase.style, cheerId: cheerId),
-            const SizedBox(height: 32),
-            Text(
-              phrase.text,
-              textAlign: TextAlign.center,
-              style: textTheme.headlineSmall,
+            const CharacterImage(size: 180),
+            const SizedBox(height: 24),
+            GlassCard(
+              padding: const EdgeInsets.all(24),
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  children: [
+                    PhraseText(
+                      phrase.text,
+                      textAlign: TextAlign.center,
+                      style: textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        height: 1.42,
+                      ),
+                    ),
+                    if (author != null) ...[
+                      const SizedBox(height: 12),
+                      Text('- $author', style: textTheme.bodyLarge),
+                    ],
+                  ],
+                ),
+              ),
             ),
-            if (author != null) ...[
-              const SizedBox(height: 12),
-              Text('- $author', style: textTheme.bodyLarge),
-            ],
-            const SizedBox(height: 32),
-            ReactionSection(cheerId: cheerId),
+            const SizedBox(height: 16),
+            GlassCard(
+              padding: const EdgeInsets.all(20),
+              child: ReactionSection(cheerId: cheerId),
+            ),
           ],
         ),
       ),

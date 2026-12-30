@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/glass_card.dart';
+import '../../app/scene_scaffold.dart';
 import '../../data/database/enums.dart';
 import '../../notifications/notification_gateway.dart';
+import '../character/character_view.dart';
 import '../settings/settings_store.dart';
 import '../settings/widgets/notification_tiles.dart';
 import '../settings/widgets/style_picker.dart';
@@ -66,23 +69,34 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_finishing) setState(() => _step--);
       },
-      child: Scaffold(
+      child: SceneScaffold(
         body: SafeArea(
           child: Column(
             children: [
               Expanded(
                 child: ListView(
                   key: ValueKey(_step), // 단계가 바뀌면 맨 위부터 보여준다.
-                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 32,
+                  ),
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 24),
                       child: Text(
                         title,
-                        style: Theme.of(context).textTheme.headlineSmall,
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                     ),
-                    body,
+                    if (_step == 0) ...[
+                      const Center(child: CharacterImage(size: 180)),
+                      const SizedBox(height: 24),
+                    ],
+                    GlassCard(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: body,
+                    ),
                   ],
                 ),
               ),
@@ -93,6 +107,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   children: [
                     if (_step > 0)
                       TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Theme.of(context)
+                              .colorScheme
+                              .onSurface,
+                        ),
                         onPressed: _finishing
                             ? null
                             : () => setState(() => _step--),
