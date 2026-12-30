@@ -592,23 +592,25 @@ void main() {
     await expectScheduled({560: 'quote', 900: 'advice'});
   });
 
-  testWidgets('+ 버튼으로 5개까지 늘리고, 1개까지 줄이고, 되돌릴 수 있다', (tester) async {
+  testWidgets('+ 버튼으로 10개까지 늘리고, 1개까지 줄이고, 되돌릴 수 있다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);
     await tapText(tester, '설정');
-    expect(find.text('알림 3개 · 최대 5개'), findsOneWidget);
+    expect(find.text('알림 3개 · 최대 10개'), findsOneWidget);
 
     await tapVisible(tester, find.byTooltip('알림 추가'));
     expect(shownTime(tester), '오후 7:00'); // 추가한 알림이 바로 선택된다.
+    for (var i = 4; i < 10; i++) {
+      await tapVisible(tester, find.byTooltip('알림 추가'));
+    }
+    expect(find.text('알림 10개 · 더 추가할 수 없어요'), findsOneWidget);
     await tapVisible(tester, find.byTooltip('알림 추가'));
-    expect(find.text('알림 5개 · 더 추가할 수 없어요'), findsOneWidget);
-    await tapVisible(tester, find.byTooltip('알림 추가'));
-    expect(alarmButton('오'), findsNWidgets(5));
+    expect(alarmButton('오'), findsNWidgets(10));
     await waitForSync(tester);
     expect(gateway.scheduled, hasLength(450));
 
     final delete = find.byTooltip('이 알림 삭제');
-    for (var left = 4; left >= 1; left--) {
+    for (var left = 9; left >= 1; left--) {
       await tapVisible(tester, delete);
       expect(alarmButton('오'), findsNWidgets(left));
     }
@@ -722,7 +724,7 @@ void main() {
     await finishOnboarding();
     await db.delete(db.notificationSettings).go();
     // 자정 앞뒤로 30분 간격
-    for (final minute in [1380, 1410, 0, 30, 60]) {
+    for (final minute in [1380, 1410, 0, 30, 60, 90, 120, 150, 180, 210]) {
       await db
           .into(db.notificationSettings)
           .insert(
@@ -741,9 +743,9 @@ void main() {
       greaterThan(tester.getRect(find.byKey(const Key('alarm-time'))).bottom),
     );
     final buttons = alarmButton('오');
-    final rects = [for (var i = 0; i < 5; i++) tester.getRect(buttons.at(i))];
-    for (var i = 0; i < 5; i++) {
-      for (var j = i + 1; j < 5; j++) {
+    final rects = [for (var i = 0; i < 10; i++) tester.getRect(buttons.at(i))];
+    for (var i = 0; i < 10; i++) {
+      for (var j = i + 1; j < 10; j++) {
         expect(
           (rects[i].center - rects[j].center).distance,
           greaterThan(rects[i].width),

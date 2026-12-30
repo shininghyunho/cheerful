@@ -10,13 +10,14 @@ import '../data/phrases/cheer_phrase.dart';
 import '../data/phrases/phrase_picker.dart';
 import 'notification_gateway.dart';
 
-/// 앞으로 며칠치 알림을 예약해 둘지.
-///
-/// Android는 앱 하나의 알람을 500개로 제한한다. 하루에 [maxAlarms]개면 450개다.
+/// 앞으로 며칠치 알림을 예약해 둘지. 알림이 많으면 [_maxScheduled]에 맞춰 줄인다.
 const scheduleDays = 90;
 
+/// 한 번에 예약해 두는 최대 개수. Android는 앱 하나의 알람을 500개로 제한한다.
+const _maxScheduled = 450;
+
 /// 하루에 받을 수 있는 최대 알림 수.
-const maxAlarms = 5;
+const maxAlarms = 10;
 
 /// DB의 응원 예약과 기기의 알림 예약을 맞춘다.
 class CheerScheduler {
@@ -39,7 +40,7 @@ class CheerScheduler {
   Future<void>? _waiting;
 
   /// 앱을 열 때와 설정을 바꾼 뒤에 부른다. 지난 예약을 sent로 바꾸고, 설정과
-  /// 맞지 않는 예약을 지운 다음 [scheduleDays]일치를 채운다.
+  /// 맞지 않는 예약을 지운 다음 예약을 채운다.
   ///
   /// 겹쳐 불러도 중복 예약하지 않도록 한 번에 하나씩 실행한다. 시간을 연달아
   /// 바꿀 때 매번 다시 예약하지 않도록, 아직 시작하지 않은 실행은 함께 쓴다.
@@ -118,23 +119,25 @@ class CheerScheduler {
     }
   }
 
-  /// 앞으로 [scheduleDays]일 동안 알림이 울릴 시각과 그때의 응원 스타일.
+  /// 앞으로 최대 [scheduleDays]일 동안 알림이 울릴 시각과 그때의 응원 스타일.
   Future<Map<DateTime, CheerStyle>> _styleByTime(DateTime now) async {
     final alarms =
         await (_db.select(_db.notificationSettings)
               ..where((t) => t.enabled)
               ..orderBy([(t) => OrderingTerm(expression: t.minuteOfDay)]))
             .get();
+    // 5개까지는 90일치, 10개면 45일치다.
+    final days = min(scheduleDays, _maxScheduled ~/ max(alarms.length, 1));
     final end = DateTime(
       now.year,
       now.month,
-      now.day + scheduleDays,
+      now.day + days,
       now.hour,
       now.minute,
       now.second,
     );
     final styleByTime = <DateTime, CheerStyle>{};
-    for (var day = 0; day <= scheduleDays; day++) {
+    for (var day = 0; day <= days; day++) {
       for (final alarm in alarms) {
         final at = DateTime(
           now.year,

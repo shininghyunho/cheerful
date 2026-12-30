@@ -259,8 +259,7 @@ void main() {
     await scheduler.sync();
 
     final all = await cheers(CheerStatus.scheduled);
-    expect(all, hasLength(maxAlarms * scheduleDays));
-    expect(all.length, lessThan(500)); // Android의 알람 개수 제한
+    expect(all, hasLength(5 * scheduleDays));
     for (final (minute, style) in [
       (480, 'advice'),
       (510, 'quote'),
@@ -272,6 +271,21 @@ void main() {
     }
     await expectDeviceMatchesDb();
   });
+
+  for (final (count, days) in [(5, 90), (6, 75), (10, 45)]) {
+    test('알림이 $count개면 $days일치를 예약한다', () async {
+      await setStyle(CheerStyle.advice);
+      for (var i = 3; i < count; i++) {
+        await addAlarm(500 + i, CheerStyle.advice);
+      }
+      await scheduler.sync();
+
+      final all = await cheers(CheerStatus.scheduled);
+      expect(all, hasLength(count * days));
+      expect(all.length, lessThan(500)); // Android의 알람 개수 제한
+      await expectDeviceMatchesDb();
+    });
+  }
 
   test('알림을 지우면 그 알림의 예약만 사라지고 받은 응원은 남는다', () async {
     await setStyle(CheerStyle.advice);

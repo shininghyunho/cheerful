@@ -33,7 +33,7 @@ void main() {
   Future<int> idAt(int minute) async =>
       (await alarms()).singleWhere((a) => a.minuteOfDay == minute).id;
 
-  test('추가하면 다른 알림과 가장 먼 정각에 생기고, 5개를 넘지 않는다', () async {
+  test('추가하면 다른 알림과 가장 먼 정각에 생기고, 10개를 넘지 않는다', () async {
     final id = await store.add(CheerStyle.quote);
     final added = (await alarms()).singleWhere((a) => a.id == id);
     // 15:00과 22:30 사이에서 가장 먼 정각
@@ -43,15 +43,18 @@ void main() {
     );
     expect(await store.add(CheerStyle.quote), isNotNull);
     expect(await minutes(), [480, 660, 900, 1140, 1350]);
+    for (var i = 0; i < 5; i++) {
+      expect(await store.add(CheerStyle.quote), isNotNull);
+    }
     expect(await store.add(CheerStyle.quote), isNull);
-    expect(await alarms(), hasLength(5));
+    expect((await minutes()).toSet(), hasLength(10));
   });
 
-  test('추가 버튼을 빠르게 여러 번 눌러도 5개를 넘지 않는다', () async {
+  test('추가 버튼을 빠르게 여러 번 눌러도 10개를 넘지 않는다', () async {
     await Future.wait([
-      for (var i = 0; i < 4; i++) store.add(CheerStyle.quote),
+      for (var i = 0; i < 9; i++) store.add(CheerStyle.quote),
     ]);
-    expect((await minutes()).toSet(), hasLength(5));
+    expect((await minutes()).toSet(), hasLength(10));
   });
 
   test('마지막 알림 하나는 지울 수 없다', () async {
@@ -71,14 +74,14 @@ void main() {
     expect(await alarms(), before);
   });
 
-  test('되돌리기 전에 5개가 찼으면 되돌리지 않는다', () async {
+  test('되돌리기 전에 10개가 찼으면 되돌리지 않는다', () async {
     final deleted = (await alarms()).singleWhere((a) => a.minuteOfDay == 900);
     await store.delete(deleted.id);
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 8; i++) {
       await store.add(CheerStyle.quote);
     }
     final before = await alarms();
-    expect(before, hasLength(5));
+    expect(before, hasLength(10));
     expect(await store.restore(deleted), isFalse);
     expect(await alarms(), before);
   });
