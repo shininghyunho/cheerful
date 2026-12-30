@@ -6,6 +6,7 @@ import '../cheer/reaction_store.dart';
 import '../cheer/widgets/heart_reaction.dart';
 import '../cheer/widgets/phrase_text.dart';
 import '../cheer/widgets/reply_buttons.dart';
+import '../cheer/widgets/xp_toast.dart';
 import '../history/history_store.dart';
 
 /// 가장 최근에 받은 응원. 좋아요와 답장을 바로 남길 수 있다.
@@ -55,7 +56,8 @@ class LatestCheerCard extends ConsumerWidget {
               // 새 응원으로 바뀌면 이전 응원의 애니메이션을 이어받지 않는다.
               key: ValueKey(cheer.id),
               liked: reaction?.liked ?? false,
-              onChanged: (liked) => store.setLiked(cheer.id, liked),
+              onChanged: (liked) =>
+                  showXpToast(context, store.setLiked(cheer.id, liked)),
             ),
           ],
         ),
@@ -71,7 +73,8 @@ class LatestCheerCard extends ConsumerWidget {
         ReplyButtons(
           cheerId: cheer.id,
           reply: reaction?.reply,
-          onChanged: (reply) => store.setReply(cheer.id, reply),
+          onChanged: (reply) =>
+              showXpToast(context, store.setReply(cheer.id, reply)),
         ),
       ],
     );

@@ -1,4 +1,5 @@
 import 'package:cheerful/data/database/app_database.dart';
+import 'package:cheerful/data/database/enums.dart';
 import 'package:cheerful/features/character/character_store.dart';
 import 'package:cheerful/features/cheer/reaction_store.dart';
 import 'package:drift/native.dart';
@@ -43,35 +44,37 @@ void main() {
       for (final g in await db.select(db.xpGrants).get()) (g.cheerId, g.amount),
     ];
 
-    test('같은 응원에 좋아요와 답장을 모두 해도 한 번만 지급한다', () async {
+    test('좋아요는 5, 답장은 10을 지급하고 둘 다 하면 15다', () async {
       final id = await insertCheer();
-      await store.setLiked(id, true);
-      await store.setReply(id, '고마워');
-      expect(await grants(), [(id, 10)]);
+      expect(await store.setLiked(id, true), XpKind.heart);
+      expect(await store.setReply(id, '고마워'), XpKind.reply);
+      expect(await grants(), [(id, 5), (id, 10)]);
 
       final reaction = await db.select(db.reactions).getSingle();
       expect((reaction.liked, reaction.reply), (true, '고마워'));
     });
 
-    test('답장만 해도 지급한다', () async {
+    test('좋아요를 취소했다가 다시 눌러도 추가로 지급하거나 회수하지 않는다', () async {
       final id = await insertCheer();
-      await store.setReply(id, '고마워');
-      expect(await grants(), [(id, 10)]);
+      await store.setLiked(id, true);
+      expect(await store.setLiked(id, false), isNull);
+      expect(await store.setLiked(id, true), isNull);
+      expect(await grants(), [(id, 5)]);
     });
 
-    test('반응을 취소했다가 다시 해도 추가로 지급하거나 회수하지 않는다', () async {
+    test('답장을 고치거나 지웠다가 다시 써도 한 번만 지급한다', () async {
       final id = await insertCheer();
-      await store.setLiked(id, true);
-      await store.setLiked(id, false);
-      expect(await grants(), [(id, 10)]);
-      await store.setLiked(id, true);
+      await store.setReply(id, '고마워');
+      expect(await store.setReply(id, '또 고마워'), isNull);
+      expect(await store.setReply(id, ''), isNull);
+      expect(await store.setReply(id, '다시'), isNull);
       expect(await grants(), [(id, 10)]);
     });
 
     test('좋아요 취소와 빈 답장에는 지급하지 않는다', () async {
       final id = await insertCheer();
-      await store.setLiked(id, false);
-      await store.setReply(id, '   ');
+      expect(await store.setLiked(id, false), isNull);
+      expect(await store.setReply(id, '   '), isNull);
       expect(await grants(), isEmpty);
     });
 
@@ -80,7 +83,7 @@ void main() {
       final second = await insertCheer();
       await store.setLiked(first, true);
       await store.setLiked(second, true);
-      expect(await grants(), [(first, 10), (second, 10)]);
+      expect(await grants(), [(first, 5), (second, 5)]);
     });
   });
 }

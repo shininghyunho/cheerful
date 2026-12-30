@@ -1243,9 +1243,18 @@ class $XpGrantsTable extends XpGrants with TableInfo<$XpGrantsTable, XpGrant> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'UNIQUE REFERENCES cheers (id)',
+      'REFERENCES cheers (id)',
     ),
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<XpKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<XpKind>($XpGrantsTable.$converterkind);
   static const VerificationMeta _amountMeta = const VerificationMeta('amount');
   @override
   late final GeneratedColumn<int> amount = GeneratedColumn<int>(
@@ -1267,7 +1276,7 @@ class $XpGrantsTable extends XpGrants with TableInfo<$XpGrantsTable, XpGrant> {
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, cheerId, amount, grantedAt];
+  List<GeneratedColumn> get $columns => [id, cheerId, kind, amount, grantedAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1313,6 +1322,10 @@ class $XpGrantsTable extends XpGrants with TableInfo<$XpGrantsTable, XpGrant> {
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {cheerId, kind},
+  ];
+  @override
   XpGrant map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return XpGrant(
@@ -1324,6 +1337,12 @@ class $XpGrantsTable extends XpGrants with TableInfo<$XpGrantsTable, XpGrant> {
         DriftSqlType.int,
         data['${effectivePrefix}cheer_id'],
       )!,
+      kind: $XpGrantsTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
       amount: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}amount'],
@@ -1339,16 +1358,21 @@ class $XpGrantsTable extends XpGrants with TableInfo<$XpGrantsTable, XpGrant> {
   $XpGrantsTable createAlias(String alias) {
     return $XpGrantsTable(attachedDatabase, alias);
   }
+
+  static JsonTypeConverter2<XpKind, String, String> $converterkind =
+      const EnumNameConverter<XpKind>(XpKind.values);
 }
 
 class XpGrant extends DataClass implements Insertable<XpGrant> {
   final int id;
   final int cheerId;
+  final XpKind kind;
   final int amount;
   final DateTime grantedAt;
   const XpGrant({
     required this.id,
     required this.cheerId,
+    required this.kind,
     required this.amount,
     required this.grantedAt,
   });
@@ -1357,6 +1381,9 @@ class XpGrant extends DataClass implements Insertable<XpGrant> {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['cheer_id'] = Variable<int>(cheerId);
+    {
+      map['kind'] = Variable<String>($XpGrantsTable.$converterkind.toSql(kind));
+    }
     map['amount'] = Variable<int>(amount);
     map['granted_at'] = Variable<DateTime>(grantedAt);
     return map;
@@ -1366,6 +1393,7 @@ class XpGrant extends DataClass implements Insertable<XpGrant> {
     return XpGrantsCompanion(
       id: Value(id),
       cheerId: Value(cheerId),
+      kind: Value(kind),
       amount: Value(amount),
       grantedAt: Value(grantedAt),
     );
@@ -1379,6 +1407,9 @@ class XpGrant extends DataClass implements Insertable<XpGrant> {
     return XpGrant(
       id: serializer.fromJson<int>(json['id']),
       cheerId: serializer.fromJson<int>(json['cheerId']),
+      kind: $XpGrantsTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
       amount: serializer.fromJson<int>(json['amount']),
       grantedAt: serializer.fromJson<DateTime>(json['grantedAt']),
     );
@@ -1389,22 +1420,32 @@ class XpGrant extends DataClass implements Insertable<XpGrant> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'cheerId': serializer.toJson<int>(cheerId),
+      'kind': serializer.toJson<String>(
+        $XpGrantsTable.$converterkind.toJson(kind),
+      ),
       'amount': serializer.toJson<int>(amount),
       'grantedAt': serializer.toJson<DateTime>(grantedAt),
     };
   }
 
-  XpGrant copyWith({int? id, int? cheerId, int? amount, DateTime? grantedAt}) =>
-      XpGrant(
-        id: id ?? this.id,
-        cheerId: cheerId ?? this.cheerId,
-        amount: amount ?? this.amount,
-        grantedAt: grantedAt ?? this.grantedAt,
-      );
+  XpGrant copyWith({
+    int? id,
+    int? cheerId,
+    XpKind? kind,
+    int? amount,
+    DateTime? grantedAt,
+  }) => XpGrant(
+    id: id ?? this.id,
+    cheerId: cheerId ?? this.cheerId,
+    kind: kind ?? this.kind,
+    amount: amount ?? this.amount,
+    grantedAt: grantedAt ?? this.grantedAt,
+  );
   XpGrant copyWithCompanion(XpGrantsCompanion data) {
     return XpGrant(
       id: data.id.present ? data.id.value : this.id,
       cheerId: data.cheerId.present ? data.cheerId.value : this.cheerId,
+      kind: data.kind.present ? data.kind.value : this.kind,
       amount: data.amount.present ? data.amount.value : this.amount,
       grantedAt: data.grantedAt.present ? data.grantedAt.value : this.grantedAt,
     );
@@ -1415,6 +1456,7 @@ class XpGrant extends DataClass implements Insertable<XpGrant> {
     return (StringBuffer('XpGrant(')
           ..write('id: $id, ')
           ..write('cheerId: $cheerId, ')
+          ..write('kind: $kind, ')
           ..write('amount: $amount, ')
           ..write('grantedAt: $grantedAt')
           ..write(')'))
@@ -1422,13 +1464,14 @@ class XpGrant extends DataClass implements Insertable<XpGrant> {
   }
 
   @override
-  int get hashCode => Object.hash(id, cheerId, amount, grantedAt);
+  int get hashCode => Object.hash(id, cheerId, kind, amount, grantedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is XpGrant &&
           other.id == this.id &&
           other.cheerId == this.cheerId &&
+          other.kind == this.kind &&
           other.amount == this.amount &&
           other.grantedAt == this.grantedAt);
 }
@@ -1436,31 +1479,37 @@ class XpGrant extends DataClass implements Insertable<XpGrant> {
 class XpGrantsCompanion extends UpdateCompanion<XpGrant> {
   final Value<int> id;
   final Value<int> cheerId;
+  final Value<XpKind> kind;
   final Value<int> amount;
   final Value<DateTime> grantedAt;
   const XpGrantsCompanion({
     this.id = const Value.absent(),
     this.cheerId = const Value.absent(),
+    this.kind = const Value.absent(),
     this.amount = const Value.absent(),
     this.grantedAt = const Value.absent(),
   });
   XpGrantsCompanion.insert({
     this.id = const Value.absent(),
     required int cheerId,
+    required XpKind kind,
     required int amount,
     required DateTime grantedAt,
   }) : cheerId = Value(cheerId),
+       kind = Value(kind),
        amount = Value(amount),
        grantedAt = Value(grantedAt);
   static Insertable<XpGrant> custom({
     Expression<int>? id,
     Expression<int>? cheerId,
+    Expression<String>? kind,
     Expression<int>? amount,
     Expression<DateTime>? grantedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (cheerId != null) 'cheer_id': cheerId,
+      if (kind != null) 'kind': kind,
       if (amount != null) 'amount': amount,
       if (grantedAt != null) 'granted_at': grantedAt,
     });
@@ -1469,12 +1518,14 @@ class XpGrantsCompanion extends UpdateCompanion<XpGrant> {
   XpGrantsCompanion copyWith({
     Value<int>? id,
     Value<int>? cheerId,
+    Value<XpKind>? kind,
     Value<int>? amount,
     Value<DateTime>? grantedAt,
   }) {
     return XpGrantsCompanion(
       id: id ?? this.id,
       cheerId: cheerId ?? this.cheerId,
+      kind: kind ?? this.kind,
       amount: amount ?? this.amount,
       grantedAt: grantedAt ?? this.grantedAt,
     );
@@ -1488,6 +1539,11 @@ class XpGrantsCompanion extends UpdateCompanion<XpGrant> {
     }
     if (cheerId.present) {
       map['cheer_id'] = Variable<int>(cheerId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $XpGrantsTable.$converterkind.toSql(kind.value),
+      );
     }
     if (amount.present) {
       map['amount'] = Variable<int>(amount.value);
@@ -1503,6 +1559,7 @@ class XpGrantsCompanion extends UpdateCompanion<XpGrant> {
     return (StringBuffer('XpGrantsCompanion(')
           ..write('id: $id, ')
           ..write('cheerId: $cheerId, ')
+          ..write('kind: $kind, ')
           ..write('amount: $amount, ')
           ..write('grantedAt: $grantedAt')
           ..write(')'))
@@ -2575,12 +2632,14 @@ typedef $$ReactionsTableProcessedTableManager =
 typedef $$XpGrantsTableCreateCompanionBuilder = XpGrantsCompanion Function({
   Value<int> id,
   required int cheerId,
+  required XpKind kind,
   required int amount,
   required DateTime grantedAt,
 });
 typedef $$XpGrantsTableUpdateCompanionBuilder = XpGrantsCompanion Function({
   Value<int> id,
   Value<int> cheerId,
+  Value<XpKind> kind,
   Value<int> amount,
   Value<DateTime> grantedAt,
 });
@@ -2620,6 +2679,12 @@ class $$XpGrantsTableFilterComposer
     column: $table.id,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnWithTypeConverterFilters<XpKind, XpKind, String> get kind =>
+      $composableBuilder(
+        column: $table.kind,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 
   ColumnFilters<int> get amount => $composableBuilder(
     column: $table.amount,
@@ -2669,6 +2734,11 @@ class $$XpGrantsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get amount => $composableBuilder(
     column: $table.amount,
     builder: (column) => ColumnOrderings(column),
@@ -2714,6 +2784,9 @@ class $$XpGrantsTableAnnotationComposer
   });
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<XpKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
 
   GeneratedColumn<int> get amount =>
       $composableBuilder(column: $table.amount, builder: (column) => column);
@@ -2775,11 +2848,13 @@ class $$XpGrantsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<int> cheerId = const Value.absent(),
+                Value<XpKind> kind = const Value.absent(),
                 Value<int> amount = const Value.absent(),
                 Value<DateTime> grantedAt = const Value.absent(),
               }) => XpGrantsCompanion(
                 id: id,
                 cheerId: cheerId,
+                kind: kind,
                 amount: amount,
                 grantedAt: grantedAt,
               ),
@@ -2787,11 +2862,13 @@ class $$XpGrantsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 required int cheerId,
+                required XpKind kind,
                 required int amount,
                 required DateTime grantedAt,
               }) => XpGrantsCompanion.insert(
                 id: id,
                 cheerId: cheerId,
+                kind: kind,
                 amount: amount,
                 grantedAt: grantedAt,
               ),

@@ -67,11 +67,17 @@ class Reactions extends Table {
   Set<Column> get primaryKey => {cheerId};
 }
 
-/// 경험치 지급 내역. 응원 ID의 UNIQUE 제약으로 중복 지급을 막는다.
+/// 경험치 지급 내역. 응원 ID와 종류의 UNIQUE 제약으로 중복 지급을 막는다.
 @DataClassName('XpGrant')
 class XpGrants extends Table {
   IntColumn get id => integer().autoIncrement()();
-  IntColumn get cheerId => integer().unique().references(Cheers, #id)();
+  IntColumn get cheerId => integer().references(Cheers, #id)();
+  TextColumn get kind => textEnum<XpKind>()();
   IntColumn get amount => integer()();
   DateTimeColumn get grantedAt => dateTime()();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {cheerId, kind},
+  ];
 }
