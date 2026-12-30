@@ -148,4 +148,50 @@ void main() {
     await Future<void>.delayed(syncDelay);
     expect(syncs, 1);
   });
+
+  group('내 문구', () {
+    Future<List<(int, String)>> mine() async => [
+      for (final a in await db.select(db.notificationSettings).get())
+        if (a.phrase case final phrase?) (a.minuteOfDay, phrase),
+    ];
+
+    Future<int> idOfPhrase() async =>
+        (await db.select(db.notificationSettings).get())
+            .singleWhere((a) => a.phrase != null)
+            .id;
+
+    test('추가하고 고친다', () async {
+      expect(await store.savePhrase(phrase: '처음', minuteOfDay: 600), isTrue);
+      expect(await mine(), [(600, '처음')]);
+
+      final id = await idOfPhrase();
+      expect(
+        await store.savePhrase(id: id, phrase: '고침', minuteOfDay: 600),
+        isTrue,
+      );
+      expect(await mine(), [(600, '고침')]);
+    });
+
+    test('다른 알림이 있는 시간에는 저장하지 않는다', () async {
+      expect(await store.savePhrase(phrase: '겹침', minuteOfDay: 480), isFalse);
+      expect(await mine(), isEmpty);
+    });
+
+    test('알림이 10개면 추가하지 않고, 있는 문구는 고칠 수 있다', () async {
+      await store.savePhrase(phrase: '내 말', minuteOfDay: 600);
+      for (var i = 0; i < 6; i++) {
+        expect(await store.add(CheerStyle.quote), isNotNull);
+      }
+      expect(await store.savePhrase(phrase: '열한 번째', minuteOfDay: 1), isFalse);
+      expect(
+        await store.savePhrase(
+          id: await idOfPhrase(),
+          phrase: '고침',
+          minuteOfDay: 601,
+        ),
+        isTrue,
+      );
+      expect(await mine(), [(601, '고침')]);
+    });
+  });
 }

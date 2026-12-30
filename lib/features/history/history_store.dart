@@ -59,14 +59,29 @@ final historyPageProvider = StreamProvider.autoDispose
       });
     });
 
-/// 앱에 문구가 있는 응원 중 가장 최근에 받은 것. 없으면 null.
+/// [cheer]의 문구. 직접 쓴 문구가 아니고 앱에도 없으면 null.
+CheerPhrase? phraseOf(Cheer cheer, Map<String, CheerPhrase> phraseById) =>
+    switch (cheer.customText) {
+      final text? => CheerPhrase(
+        id: cheer.phraseId,
+        style: CheerStyle.comfort,
+        times: const {},
+        text: text,
+      ),
+      null => phraseById[cheer.phraseId],
+    };
+
+/// 문구를 보여줄 수 있는 응원 중 가장 최근에 받은 것. 없으면 null.
 final latestCheerProvider = StreamProvider.autoDispose<HistoryEntry?>((
   ref,
 ) async* {
   final db = ref.watch(databaseProvider);
   final phraseById = await ref.watch(_phraseByIdProvider.future);
   final query = _sentCheers(db)
-    ..where(db.cheers.phraseId.isIn(phraseById.keys))
+    ..where(
+      db.cheers.phraseId.isIn(phraseById.keys) |
+          db.cheers.customText.isNotNull(),
+    )
     ..limit(1);
   yield* query.watchSingleOrNull().map(
     (row) => row == null ? null : _toEntry(db, row, phraseById),
@@ -103,7 +118,7 @@ HistoryEntry _toEntry(
   final cheer = row.readTable(db.cheers);
   return (
     cheer: cheer,
-    phrase: phraseById[cheer.phraseId],
+    phrase: phraseOf(cheer, phraseById),
     reaction: row.readTableOrNull(db.reactions),
   );
 }

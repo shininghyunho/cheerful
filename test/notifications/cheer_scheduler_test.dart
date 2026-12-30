@@ -430,4 +430,59 @@ void main() {
     );
     await expectDeviceMatchesDb();
   });
+
+  group('내 문구', () {
+    Future<void> setPhrase(int minute, String? phrase) =>
+        change(minute, NotificationSettingsCompanion(phrase: Value(phrase)));
+
+    Future<List<Cheer>> at(int minute) async => [
+      for (final c in await cheers(CheerStatus.scheduled))
+        if (minuteOf(c) == minute) c,
+    ];
+
+    setUp(() async {
+      await setStyle(CheerStyle.advice);
+      await setPhrase(900, '내가 쓴 말');
+      await scheduler.sync();
+    });
+
+    test('정한 시간에는 내가 쓴 문구가 알림으로 온다', () async {
+      final mine = await at(900);
+      expect(mine.map((c) => c.customText).toSet(), {'내가 쓴 말'});
+      expect({for (final c in mine) gateway.texts[c.id]}, {'내가 쓴 말'});
+      expect((await at(480)).map((c) => c.customText).toSet(), {null});
+    });
+
+    test('문구를 고치면 남은 알림이 새 문구로 온다', () async {
+      await setPhrase(900, '고친 말');
+      await scheduler.sync();
+      expect({for (final c in await at(900)) gateway.texts[c.id]}, {'고친 말'});
+      await expectDeviceMatchesDb();
+    });
+
+    test('지운 문구는 더 이상 오지 않고, 받은 응원의 문구는 남는다', () async {
+      now = DateTime(2026, 12, 30, 16);
+      await (db.delete(
+        db.notificationSettings,
+      )..where((t) => t.minuteOfDay.equals(900))).go();
+      await scheduler.sync();
+      expect(await at(900), isEmpty);
+      expect([
+        for (final c in await cheers(CheerStatus.sent)) c.customText,
+      ], contains('내가 쓴 말'));
+      // 이미 울린 알림은 기기에 남아 있을 수 있으므로 앞으로의 알림만 본다.
+      expect(
+        gateway.scheduled.values.where(
+          (at) => at.isAfter(now) && at.hour == 15,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('바꾼 것이 없으면 다시 예약하지 않는다', () async {
+      final calls = gateway.scheduleCalls;
+      await scheduler.sync();
+      expect(gateway.scheduleCalls, calls);
+    });
+  });
 }

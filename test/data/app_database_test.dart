@@ -247,12 +247,42 @@ INSERT INTO notification_settings VALUES ('morning', 600, 0), ('afternoon', 600,
               'CREATE TABLE user_settings (id INTEGER NOT NULL CHECK(id = 1), PRIMARY KEY (id))',
             )
             ..execute('INSERT INTO user_settings VALUES (1)')
+            ..execute(
+              'CREATE TABLE notification_settings (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, minute_of_day INTEGER NOT NULL UNIQUE, style TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)',
+            )
+            ..execute(
+              'CREATE TABLE cheers (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, phrase_id TEXT NOT NULL, scheduled_at INTEGER NOT NULL, status TEXT NOT NULL)',
+            )
             ..execute('PRAGMA user_version = 3'),
         ),
       );
       addTearDown(db.close);
       final settings = await db.select(db.userSettings).getSingle();
       expect(settings.notificationMode, NotificationMode.sound);
+    });
+
+    test('버전 4에서 올리면 알림과 기록을 남기고 내 문구는 비어 있다', () async {
+      final db = AppDatabase(
+        NativeDatabase.memory(
+          setup: (raw) => raw
+            ..execute(
+              'CREATE TABLE notification_settings (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, minute_of_day INTEGER NOT NULL UNIQUE, style TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)',
+            )
+            ..execute(
+              'CREATE TABLE cheers (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, phrase_id TEXT NOT NULL, scheduled_at INTEGER NOT NULL, status TEXT NOT NULL)',
+            )
+            ..execute(
+              "INSERT INTO notification_settings VALUES (1, 600, 'quote', 1)",
+            )
+            ..execute("INSERT INTO cheers VALUES (7, 'quote-001', 0, 'sent')")
+            ..execute('PRAGMA user_version = 4'),
+        ),
+      );
+      addTearDown(db.close);
+      final alarm = await db.select(db.notificationSettings).getSingle();
+      expect((alarm.minuteOfDay, alarm.phrase), (600, null));
+      final cheer = await db.select(db.cheers).getSingle();
+      expect((cheer.phraseId, cheer.customText), ('quote-001', null));
     });
 
     test('버전 1이면 온보딩과 앞으로의 예약을 지우고 기록은 남긴다', () async {

@@ -16,7 +16,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'cheerful'));
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -61,6 +61,13 @@ FROM old_settings ORDER BY enabled DESC, minute_of_day""");
       }
       if (from < 4) {
         await m.addColumn(userSettings, userSettings.notificationMode);
+      }
+      if (from < 5) {
+        // 버전 3 전에는 위에서 새 구조로 만들었으므로 이미 있다.
+        if (from >= 3) {
+          await m.addColumn(notificationSettings, notificationSettings.phrase);
+        }
+        await m.addColumn(cheers, cheers.customText);
       }
     },
     beforeOpen: (details) async {

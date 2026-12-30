@@ -1682,4 +1682,154 @@ void main() {
     );
     expect(jsonDecode(raw!) as List, hasLength(750));
   });
+
+  group('내 문구', () {
+    Future<List<(int, String)>> mine() async => [
+      for (final a in await db.select(db.notificationSettings).get())
+        if (a.phrase case final phrase?) (a.minuteOfDay, phrase),
+    ];
+
+    Future<void> insertPhrase(int minute, String phrase) => db
+        .into(db.notificationSettings)
+        .insert(
+          NotificationSettingsCompanion.insert(
+            minuteOfDay: minute,
+            style: CheerStyle.comfort,
+            phrase: Value(phrase),
+          ),
+        );
+
+    Future<void> openPhrases(WidgetTester tester) async {
+      await tapText(tester, '설정');
+      await tester.scrollUntilVisible(
+        find.textContaining('내 문구 '),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tapVisible(tester, find.textContaining('내 문구 '));
+    }
+
+    /// 예약을 미루는 타이머를 끝낸다.
+    Future<void> finishSync(WidgetTester tester) async {
+      await tester.pump(syncDelay);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('설정에서 목록을 열어 문구를 추가, 수정, 삭제한다', (tester) async {
+      await finishOnboarding();
+      await pumpApp(tester);
+      await openPhrases(tester);
+
+      await tapText(tester, '+ 문구 추가');
+      await tester.enterText(find.byType(TextField), '  내가 쓴 말  ');
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('저장'));
+      await finishSync(tester);
+      expect([for (final (_, p) in await mine()) p], ['내가 쓴 말']);
+      expect(gateway.texts.values, contains('내가 쓴 말'));
+      expect(findPhrase('내가 쓴 말'), findsOneWidget);
+
+      await tapVisible(tester, find.byTooltip('문구 수정'));
+      await tester.enterText(find.byType(TextField), '고친 말');
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('저장'));
+      await finishSync(tester);
+      expect([for (final (_, p) in await mine()) p], ['고친 말']);
+      expect(gateway.texts.values, contains('고친 말'));
+
+      await tapVisible(tester, find.byTooltip('문구 삭제'));
+      await finishSync(tester);
+      expect(await mine(), isEmpty);
+      expect(findPhrase('고친 말'), findsNothing);
+    });
+
+    testWidgets('빈 문구는 저장할 수 없다', (tester) async {
+      await finishOnboarding();
+      await pumpApp(tester);
+      await openPhrases(tester);
+      await tapText(tester, '+ 문구 추가');
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '저장'))
+            .onPressed,
+        isNull,
+      );
+    });
+
+    testWidgets('다른 알림이 있는 시간은 건너뛴다', (tester) async {
+      await finishOnboarding();
+      await insertPhrase(14 * 60 + 30, '말');
+      await pumpApp(tester);
+      await openPhrases(tester);
+      await tapVisible(tester, find.byTooltip('문구 수정'));
+      // 15:00에는 기본 알림이 있다.
+      await tapVisible(tester, find.byTooltip('30분 뒤로'));
+      await tapVisible(tester, find.text('저장'));
+      await finishSync(tester);
+      expect(await mine(), [(15 * 60 + 30, '말')]);
+    });
+
+    testWidgets('알림이 10개면 추가할 수 없다', (tester) async {
+      await finishOnboarding();
+      for (var i = 0; i < 7; i++) {
+        await insertPhrase(60 * i, '말 $i');
+      }
+      await pumpApp(tester);
+      await openPhrases(tester);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, '알림은 10개까지예요'),
+            )
+            .onPressed,
+        isNull,
+      );
+    });
+
+    testWidgets('목록에서 뒤로 가면 설정으로 온다', (tester) async {
+      await finishOnboarding();
+      await pumpApp(tester);
+      await openPhrases(tester);
+      expect(find.text('+ 문구 추가'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('+ 문구 추가'), findsNothing);
+      expect(find.text('설정'), findsWidgets);
+      expect(find.byType(HomeScreen), findsNothing);
+    });
+
+    testWidgets('시계에서 내 문구 알림은 스타일 대신 문구를 보여준다', (tester) async {
+      await finishOnboarding();
+      await insertPhrase(60, '시계의 말');
+      await pumpApp(tester);
+      await tapText(tester, '설정');
+      expect(findPhrase('시계의 말'), findsOneWidget);
+      expect(find.text('응원의 말'), findsNothing);
+      expect(alarmButton('오전 1:00 내 문구 알림'), findsOneWidget);
+    });
+
+    testWidgets('받은 내 문구는 홈, 기록, 상세 화면에 보인다', (tester) async {
+      await finishOnboarding();
+      await db
+          .into(db.cheers)
+          .insert(
+            CheersCompanion.insert(
+              phraseId: 'custom',
+              customText: const Value('받은 내 말'),
+              scheduledAt: DateTime(2026, 12, 1, 8),
+              status: const Value(CheerStatus.sent),
+            ),
+          );
+      await pumpApp(tester);
+      expect(findPhrase('받은 내 말'), findsOneWidget);
+
+      await tapText(tester, '기록');
+      await tester.tap(findPhrase('받은 내 말'));
+      await tester.pumpAndSettle();
+      expect(find.text('도착한 응원'), findsOneWidget);
+      expect(findPhrase('받은 내 말'), findsOneWidget);
+    });
+  });
 }

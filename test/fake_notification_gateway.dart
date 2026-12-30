@@ -8,6 +8,7 @@ class FakeNotificationGateway implements NotificationGateway {
   /// 알림 패키지의 예약 목록. 알람이 사라져도 남는다.
   final Set<int> pending = {};
   final Map<int, NotificationMode> modes = {};
+  final Map<int, String> texts = {};
   final List<NotificationMode> previews = [];
   int scheduleCalls = 0;
   int? launchedBy;
@@ -40,6 +41,7 @@ class FakeNotificationGateway implements NotificationGateway {
     required NotificationMode mode,
   }) async {
     modes[cheerId] = mode;
+    texts[cheerId] = text;
     scheduleCalls++;
     pending.add(cheerId);
     scheduled[cheerId] = at;

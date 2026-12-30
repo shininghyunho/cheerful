@@ -80,29 +80,45 @@ class CheerScheduler {
           .write(const CheersCompanion(status: Value(CheerStatus.sent)));
 
   Future<void> _fill(List<CheerPhrase> phrases, DateTime now) async {
-    final styleByTime = await _styleByTime(now);
+    final alarmByTime = await _alarmByTime(now);
 
-    // 시각과 스타일이 설정과 맞는 예약은 남기고 나머지는 지운다.
+    // 시각과 스타일(또는 직접 쓴 문구)이 설정과 맞는 예약은 남기고 나머지는 지운다.
     final styleById = {for (final p in phrases) p.id: p.style};
+    bool matches(Cheer c, NotificationSetting? alarm) => switch (alarm) {
+      null => false,
+      NotificationSetting(:final phrase?) => c.customText == phrase,
+      _ => c.customText == null && styleById[c.phraseId] == alarm.style,
+    };
     final scheduled = await (_db.select(
       _db.cheers,
     )..where((t) => t.status.equalsValue(CheerStatus.scheduled))).get();
     final filled = <DateTime>{};
     final outdated = [
       for (final c in scheduled)
-        if (styleByTime[c.scheduledAt] == null ||
-            styleByTime[c.scheduledAt] != styleById[c.phraseId] ||
+        if (!matches(c, alarmByTime[c.scheduledAt]) ||
             !filled.add(c.scheduledAt))
           c.id,
     ];
     await (_db.delete(_db.cheers)..where((t) => t.id.isIn(outdated))).go();
 
     final usedAt = await _db.usedAtByPhrase(now.subtract(reuseInterval));
-    for (final MapEntry(key: at, value: style) in styleByTime.entries) {
+    for (final MapEntry(key: at, value: alarm) in alarmByTime.entries) {
       if (filled.contains(at)) continue;
+      if (alarm.phrase case final text?) {
+        await _db
+            .into(_db.cheers)
+            .insert(
+              CheersCompanion.insert(
+                phraseId: 'custom',
+                customText: Value(text),
+                scheduledAt: at,
+              ),
+            );
+        continue;
+      }
       final phrase = pickPhrase(
         phrases: phrases,
-        style: style,
+        style: alarm.style,
         slot: switch (DayPart.at(at)) {
           DayPart.morning => TimeSlot.morning,
           DayPart.noon => TimeSlot.afternoon,
@@ -119,8 +135,8 @@ class CheerScheduler {
     }
   }
 
-  /// 앞으로 최대 [scheduleDays]일 동안 알림이 울릴 시각과 그때의 응원 스타일.
-  Future<Map<DateTime, CheerStyle>> _styleByTime(DateTime now) async {
+  /// 앞으로 최대 [scheduleDays]일 동안 알림이 울릴 시각과 그때의 알림 설정.
+  Future<Map<DateTime, NotificationSetting>> _alarmByTime(DateTime now) async {
     final alarms =
         await (_db.select(_db.notificationSettings)
               ..where((t) => t.enabled)
@@ -136,7 +152,7 @@ class CheerScheduler {
       now.minute,
       now.second,
     );
-    final styleByTime = <DateTime, CheerStyle>{};
+    final alarmByTime = <DateTime, NotificationSetting>{};
     for (var day = 0; day <= days; day++) {
       for (final alarm in alarms) {
         final at = DateTime(
@@ -146,10 +162,10 @@ class CheerScheduler {
           alarm.minuteOfDay ~/ 60,
           alarm.minuteOfDay % 60,
         );
-        if (at.isAfter(now) && !at.isAfter(end)) styleByTime[at] = alarm.style;
+        if (at.isAfter(now) && !at.isAfter(end)) alarmByTime[at] = alarm;
       }
     }
-    return styleByTime;
+    return alarmByTime;
   }
 
   Future<void> _applyToDevice(List<CheerPhrase> phrases) async {
@@ -183,7 +199,7 @@ class CheerScheduler {
     ], mode);
     final textById = {for (final p in phrases) p.id: p.text};
     for (final c in upcoming) {
-      final text = textById[c.phraseId];
+      final text = c.customText ?? textById[c.phraseId];
       if (text == null || registered.contains(c.id)) continue;
       if (!c.scheduledAt.isAfter(_now())) continue;
       await _gateway.schedule(

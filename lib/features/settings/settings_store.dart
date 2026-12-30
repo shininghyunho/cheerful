@@ -14,6 +14,28 @@ const _minutesPerDay = 24 * 60;
 /// 알림 설정을 마지막으로 바꾼 뒤 알림을 다시 예약할 때까지 기다리는 시간.
 const syncDelay = Duration(seconds: 1);
 
+/// 직접 쓰는 문구의 최대 글자 수.
+const maxPhraseLength = 50;
+
+/// 07시~22시 정각 중 다른 알림과 가장 멀리 떨어진 시간.
+int suggestMinute(List<NotificationSetting> alarms) {
+  int distance(int minute) => alarms
+      .map((a) => (a.minuteOfDay - minute).abs())
+      .map((d) => min(d, _minutesPerDay - d))
+      .fold(_minutesPerDay, min);
+  return [for (var hour = 7; hour <= 22; hour++) hour * 60]
+      .reduce((a, b) => distance(b) > distance(a) ? b : a);
+}
+
+/// [minute]에서 [step]분씩 옮겨 [taken]에 없는 첫 시간.
+int nextFreeMinute(int minute, int step, Set<int> taken) {
+  var next = minute;
+  do {
+    next = (next + step) % _minutesPerDay;
+  } while (taken.contains(next));
+  return next;
+}
+
 /// 알림 설정을 저장하고, 바뀐 설정으로 알림을 다시 예약한다.
 class SettingsStore {
   SettingsStore({required this._db, required this._scheduler});
@@ -84,10 +106,11 @@ class SettingsStore {
     await _db.transaction(() async {
       final alarms = await _alarms();
       final taken = {for (final a in alarms) a.minuteOfDay};
-      var minute = alarms.singleWhere((a) => a.id == id).minuteOfDay;
-      do {
-        minute = (minute + minutes) % _minutesPerDay;
-      } while (taken.contains(minute));
+      final minute = nextFreeMinute(
+        alarms.singleWhere((a) => a.id == id).minuteOfDay,
+        minutes,
+        taken,
+      );
       await _write(
         id,
         NotificationSettingsCompanion(minuteOfDay: Value(minute)),
@@ -103,23 +126,57 @@ class SettingsStore {
     final id = await _db.transaction(() async {
       final alarms = await _alarms();
       if (alarms.length >= maxAlarms) return null;
-      int distance(int minute) => alarms
-          .map((a) => (a.minuteOfDay - minute).abs())
-          .map((d) => min(d, _minutesPerDay - d))
-          .reduce(min);
-      final minute = [for (var hour = 7; hour <= 22; hour++) hour * 60]
-          .reduce((a, b) => distance(b) > distance(a) ? b : a);
       return _db
           .into(_db.notificationSettings)
           .insert(
             NotificationSettingsCompanion.insert(
-              minuteOfDay: minute,
+              minuteOfDay: suggestMinute(alarms),
               style: style,
             ),
           );
     });
     if (id != null) _syncLater();
     return id;
+  }
+
+  /// 직접 쓴 문구의 알림을 추가하거나, [id]가 있으면 고친다.
+  ///
+  /// 다른 알림이 있는 시간이거나, 추가할 때 이미 [maxAlarms]개면 저장하지 않고
+  /// false를 돌려준다.
+  Future<bool> savePhrase({
+    int? id,
+    required String phrase,
+    required int minuteOfDay,
+  }) async {
+    final saved = await _db.transaction(() async {
+      final alarms = await _alarms();
+      if (alarms.any((a) => a.id != id && a.minuteOfDay == minuteOfDay) ||
+          (id == null && alarms.length >= maxAlarms)) {
+        return false;
+      }
+      if (id == null) {
+        await _db
+            .into(_db.notificationSettings)
+            .insert(
+              NotificationSettingsCompanion.insert(
+                minuteOfDay: minuteOfDay,
+                style: CheerStyle.comfort, // 문구가 있으면 쓰지 않는다.
+                phrase: Value(phrase),
+              ),
+            );
+      } else {
+        await _write(
+          id,
+          NotificationSettingsCompanion(
+            minuteOfDay: Value(minuteOfDay),
+            phrase: Value(phrase),
+          ),
+        );
+      }
+      return true;
+    });
+    if (saved) _syncLater();
+    return saved;
   }
 
   /// 알림을 지운다. 마지막 하나는 지우지 않고 false를 돌려준다.
