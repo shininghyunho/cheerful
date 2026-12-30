@@ -788,6 +788,38 @@ void main() {
     );
   });
 
+  for (final part in DayPart.values) {
+    testWidgets('${part.name} 시계에서 고른 알림만 크고 강조색 고리가 있다', (tester) async {
+      await finishOnboarding();
+      await pumpApp(tester, part: part);
+      await tapText(tester, '설정');
+      const times = ['오전 8:00', '오후 3:00', '오후 10:30'];
+
+      void expectMarked(String marked) {
+        final primary = Theme.of(tester.element(alarmButton(marked)))
+            .colorScheme
+            .primary;
+        for (final time in times) {
+          final button = alarmButton(time);
+          final ring = tester.widget<Ink>(
+            find.descendant(of: button, matching: find.byType(Ink)).first,
+          );
+          final selected = time == marked;
+          expect(
+            (ring.decoration! as BoxDecoration).color,
+            selected ? primary : Colors.transparent,
+            reason: time,
+          );
+          expect(tester.getSize(button).width, selected ? 54 : 48);
+        }
+      }
+
+      expectMarked('오전 8:00'); // 고르지 않으면 가장 이른 알림이다.
+      await tapVisible(tester, alarmButton('오후 10:30'));
+      expectMarked('오후 10:30');
+    });
+  }
+
   testWidgets('넓은 화면에서도 시계가 카드 가운데에 있다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);
