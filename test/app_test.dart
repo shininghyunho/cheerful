@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:cheerful/app/app.dart';
 import 'package:cheerful/app/bottom_tabs.dart';
@@ -16,6 +17,7 @@ import 'package:cheerful/features/cheer/widgets/phrase_text.dart';
 import 'package:cheerful/features/history/history_store.dart';
 import 'package:cheerful/features/home/home_screen.dart';
 import 'package:cheerful/features/home/latest_cheer_card.dart';
+import 'package:cheerful/features/settings/settings_store.dart';
 import 'package:cheerful/features/update/update_controller.dart';
 import 'package:cheerful/notifications/notification_gateway.dart';
 import 'package:drift/drift.dart' show DatabaseConnection, Value;
@@ -304,6 +306,12 @@ void main() {
   String shownTime(WidgetTester tester) =>
       tester.widget<Text>(find.byKey(const Key('alarm-time'))).data!;
 
+  /// 설정을 바꾼 뒤 알림을 다시 예약할 때까지 기다린다.
+  Future<void> waitForSync(WidgetTester tester) async {
+    await tester.pump(syncDelay);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> expectScheduled(Map<int, String> styleByMinute) async {
     final cheers = await db.select(db.cheers).get();
     expect(cheers, hasLength(90 * styleByMinute.length));
@@ -330,6 +338,7 @@ void main() {
     expect(shownTime(tester), '오전 8:00');
 
     await tapVisible(tester, find.text('명언'));
+    await waitForSync(tester);
     await expectScheduled({480: 'quote', 900: 'advice', 1350: 'advice'});
 
     await tapVisible(tester, find.byTooltip('30분 뒤로'));
@@ -349,6 +358,7 @@ void main() {
     await tapVisible(tester, alarmButton('오후 10:30'));
     expect(shownTime(tester), '오후 10:30');
     await tapVisible(tester, find.byType(Switch));
+    await waitForSync(tester);
     await expectScheduled({560: 'quote', 900: 'advice'});
   });
 
@@ -364,6 +374,7 @@ void main() {
     expect(find.text('알림 5개 · 더 추가할 수 없어요'), findsOneWidget);
     await tapVisible(tester, find.byTooltip('알림 추가'));
     expect(alarmButton('오'), findsNWidgets(5));
+    await waitForSync(tester);
     expect(gateway.scheduled, hasLength(450));
 
     final delete = find.byTooltip('이 알림 삭제');
@@ -373,11 +384,88 @@ void main() {
     }
     await tapVisible(tester, delete); // 마지막 하나는 지워지지 않는다.
     expect(alarmButton('오'), findsOneWidget);
+    await waitForSync(tester);
     expect(gateway.scheduled, hasLength(90));
 
     await tapText(tester, '되돌리기');
     expect(alarmButton('오'), findsNWidgets(2));
+    await waitForSync(tester);
     expect(gateway.scheduled, hasLength(180));
+  });
+
+  /// 알림 버튼을 시계의 [hour]시 방향까지 조금씩 끈다.
+  Future<TestGesture> dragToHour(
+    WidgetTester tester,
+    Finder button,
+    double hour,
+  ) async {
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    // 0시와 12시 글자의 가운데가 시계의 중심이다.
+    final center =
+        (tester.getCenter(find.text('0시')) +
+            tester.getCenter(find.text('12시'))) /
+        2;
+    final start = tester.getCenter(button) - center;
+    final turn =
+        (hour * pi / 12 - pi / 2 - start.direction + pi) % (2 * pi) - pi;
+    final gesture = await tester.startGesture(center + start);
+    for (var i = 1; i <= 20; i++) {
+      await gesture.moveTo(
+        center +
+            Offset.fromDirection(
+              start.direction + turn * i / 20,
+              start.distance,
+            ),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    return gesture;
+  }
+
+  testWidgets('시계의 아이콘을 끌면 시간이 바뀐다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+
+    // 고르지 않은 알림도 바로 끌 수 있고, 다른 알림을 지나갈 수 있다.
+    final gesture = await dragToHour(tester, alarmButton('오후 3:00'), 6);
+    expect(shownTime(tester), '오전 6:00'); // 손을 떼기 전에도 보인다.
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(shownTime(tester), '오전 6:00');
+    await waitForSync(tester);
+    await expectScheduled({360: 'advice', 480: 'advice', 1350: 'advice'});
+
+    // 자정을 넘어 끌 수 있다.
+    await (await dragToHour(tester, alarmButton('오후 10:30'), 1)).up();
+    await tester.pumpAndSettle();
+    expect(shownTime(tester), '오전 1:00');
+  });
+
+  testWidgets('다른 알림이 있는 시간까지 끌면 그 직전 시간이 된다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+    await (await dragToHour(tester, alarmButton('오전 8:00'), 15)).up();
+    await tester.pumpAndSettle();
+    expect(shownTime(tester), '오후 2:50');
+    expect(alarmButton('오'), findsNWidgets(3));
+  });
+
+  testWidgets('연달아 바꾸면 화면은 바로 바뀌고 예약은 끝난 뒤 한 번만 바꾼다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+    final before = gateway.scheduleCalls;
+    for (var i = 0; i < 4; i++) {
+      await tapVisible(tester, find.byTooltip('30분 뒤로'));
+    }
+    expect(shownTime(tester), '오전 10:00');
+    expect(gateway.scheduleCalls, before);
+    await waitForSync(tester);
+    expect(gateway.scheduleCalls, before + 90);
+    await expectScheduled({600: 'advice', 900: 'advice', 1350: 'advice'});
   });
 
   testWidgets('이미 알림이 있는 시간을 고르면 바꾸지 않고 알려준다', (tester) async {
