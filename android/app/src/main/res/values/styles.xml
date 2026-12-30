@@ -14,5 +14,8 @@
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
+        <!-- Android 15부터 Flutter가 이 색을 전달하지 않는다. 지정하지 않으면 삼성 기기에서
+             배경이 어두워도 휴대폰 버튼이 어둡게 보인다. -->
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>
