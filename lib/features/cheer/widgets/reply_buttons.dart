@@ -48,7 +48,12 @@ List<String> replyOptionsFor(int cheerId) {
   ]..shuffle(random);
 }
 
-/// 누르면 바로 답장이 되는 버튼들. 고른 답장을 다시 누르면 지워진다.
+/// 직접 쓰는 답장의 최대 글자 수.
+const _maxReplyLength = 50;
+
+/// 누르면 바로 답장이 되는 버튼들과, 답장을 직접 쓰는 입력 칸.
+///
+/// 고른 답장을 다시 누르면 지워진다. 직접 쓴 답장은 입력 칸 자리에 보여준다.
 class ReplyButtons extends StatelessWidget {
   const ReplyButtons({
     super.key,
@@ -74,20 +79,47 @@ class ReplyButtons extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 버튼이 생기기 전에 직접 입력했거나, 버튼에서 빠진 문구로 보낸 답장.
-        if (reply != null && !options.contains(reply))
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('내가 보낸 답장', style: hintStyle),
-              Text(reply, style: theme.textTheme.titleMedium),
-            ],
-          ),
         for (final option in options)
           _button(theme, option, selected: option == reply),
         if (options.contains(reply))
           Text('고른 답장을 한 번 더 누르면 지워져요.', style: hintStyle),
+        const SizedBox(height: 4),
+        // 직접 썼거나, 버튼에서 빠진 문구로 보낸 답장.
+        if (reply != null && !options.contains(reply))
+          _ownReply(theme, reply)
+        else
+          // 새 응원으로 바뀌면, 쓰던 글이 다른 응원의 답장이 되지 않게 비운다.
+          _ReplyInput(key: ValueKey(cheerId), onSend: onChanged),
       ],
+    );
+  }
+
+  Widget _ownReply(ThemeData theme, String reply) {
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primary,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              reply,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onPrimary,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: '답장 지우기',
+            color: colors.onPrimary,
+            onPressed: () => onChanged(''),
+            icon: const Icon(Icons.close, size: 20),
+          ),
+        ],
+      ),
     );
   }
 
@@ -115,6 +147,89 @@ class ReplyButtons extends StatelessWidget {
           ),
           onPressed: () => onChanged(selected ? '' : option),
           child: Text(option, textAlign: TextAlign.center),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReplyInput extends StatefulWidget {
+  const _ReplyInput({super.key, required this.onSend});
+
+  final ValueChanged<String> onSend;
+
+  @override
+  State<_ReplyInput> createState() => _ReplyInputState();
+}
+
+class _ReplyInputState extends State<_ReplyInput> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    FocusScope.of(context).unfocus();
+    if (_controller.text.trim().isEmpty) return;
+    widget.onSend(_controller.text);
+    _controller.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(24),
+      borderSide: BorderSide(color: color, width: width),
+    );
+    return TextField(
+      controller: _controller,
+      maxLength: _maxReplyLength,
+      minLines: 1,
+      maxLines: 3,
+      keyboardType: TextInputType.text,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _send(),
+      // Android에서는 바깥을 눌러도 키보드가 저절로 닫히지 않는다.
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
+      style: theme.textTheme.bodyMedium,
+      decoration: InputDecoration(
+        hintText: '하고 싶은 말을 써보세요',
+        hintStyle: theme.textTheme.bodyMedium?.copyWith(
+          color: colors.onSurfaceVariant,
+        ),
+        counterText: '',
+        isDense: true,
+        filled: true,
+        fillColor: Colors.white.withValues(alpha: dark ? 0.14 : 0.9),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
+        ),
+        enabledBorder: border(colors.onSurface.withValues(alpha: 0.2), 1),
+        focusedBorder: border(colors.primary, 2),
+        suffixIcon: ValueListenableBuilder(
+          valueListenable: _controller,
+          // 보이는 크기는 40이고, 누를 수 있는 크기는 48이다.
+          builder: (context, value, _) => Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: IconButton.filled(
+              tooltip: '답장 보내기',
+              style: IconButton.styleFrom(
+                fixedSize: const Size.square(40),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                foregroundColor: colors.onPrimary,
+              ),
+              onPressed: value.text.trim().isEmpty ? null : _send,
+              icon: const Icon(Icons.arrow_upward, size: 20),
+            ),
+          ),
         ),
       ),
     );

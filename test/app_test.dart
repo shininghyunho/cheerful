@@ -262,6 +262,92 @@ void main() {
     expect((await db.select(db.reactions).getSingle()).reply, option);
   });
 
+  testWidgets('답장을 직접 써서 보내고, 바꾸고, 지울 수 있다', (tester) async {
+    await finishOnboarding();
+    final id = await insertCheer();
+    await pumpApp(tester);
+    final input = find.byType(TextField);
+    final send = find.widgetWithIcon(IconButton, Icons.arrow_upward);
+    Future<String?> saved() async =>
+        (await db.select(db.reactions).getSingle()).reply;
+
+    // 공백만 있으면 보낼 수 없다.
+    await tester.ensureVisible(input);
+    await tester.enterText(input, '   ');
+    await tester.pump();
+    expect(tester.widget<IconButton>(send).onPressed, isNull);
+
+    await tester.enterText(input, ' 고마워 ');
+    await tester.pump();
+    await tapVisible(tester, send);
+    expect(await saved(), '고마워');
+    expect(find.text('고마워'), findsOneWidget);
+    expect(input, findsNothing);
+    expect(find.text('경험치 10 / 100'), findsOneWidget);
+
+    await tapVisible(tester, find.byTooltip('답장 지우기'));
+    expect(await saved(), isNull);
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+
+    // 상세 화면에서도 쓸 수 있고, 50자를 넘는 글자는 입력되지 않는다.
+    gateway.tap(id);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(input);
+    await tester.enterText(input, '가' * 51);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(await saved(), '가' * 50);
+
+    // 버튼을 고르면 직접 쓴 답장을 대신하고, 입력 칸이 다시 나온다.
+    final option = replyOptionsFor(id).first;
+    await tapVisible(tester, find.text(option));
+    expect(await saved(), option);
+    expect(input, findsOneWidget);
+  });
+
+  testWidgets('답장을 쓰다가 답장 버튼이나 하트를 누르면 키보드가 닫힌다', (tester) async {
+    await finishOnboarding();
+    final id = await insertCheer();
+    await pumpApp(tester);
+    final option = replyOptionsFor(id).first;
+
+    for (final target in [find.text(option), find.byTooltip('좋아요')]) {
+      await tapVisible(tester, find.byType(TextField));
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tapVisible(tester, target);
+      expect(tester.testTextInput.isVisible, isFalse);
+    }
+    final reaction = await db.select(db.reactions).getSingle();
+    expect((reaction.liked, reaction.reply), (true, option));
+  });
+
+  testWidgets('키보드가 올라와도 답장 입력 칸이 가려지지 않는다', (tester) async {
+    tester.view
+      ..physicalSize = const Size(360, 780)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await finishOnboarding();
+    final id = await insertCheer();
+    await pumpApp(tester);
+    final input = find.byType(TextField);
+
+    Future<void> expectAboveKeyboard() async {
+      await tapVisible(tester, input);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await tester.pumpAndSettle();
+      final rect = tester.getRect(input);
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(780 - 320));
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+    }
+
+    await expectAboveKeyboard();
+    gateway.tap(id);
+    await tester.pumpAndSettle();
+    await expectAboveKeyboard();
+  });
+
   testWidgets('작은 화면과 큰 글자에서도 답장 버튼이 잘리지 않는다', (tester) async {
     tester.view
       ..physicalSize = const Size(320, 568)
@@ -1288,11 +1374,19 @@ void main() {
     for (final finder in [
       find.byType(LinearProgressIndicator),
       find.text(options.last),
+      find.byType(TextField),
     ]) {
       final rect = tester.getRect(finder);
       expect(rect.top, greaterThanOrEqualTo(0));
       expect(rect.bottom, lessThan(tabs.top));
     }
+
+    // 직접 쓴 답장도 탭에 가려지지 않는다.
+    await tester.enterText(find.byType(TextField), '고마워');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final close = find.byTooltip('답장 지우기');
+    expect(tester.getRect(close).bottom, lessThan(tabs.top));
   });
 
   testWidgets('모든 캐릭터 그림이 앱에 포함되어 있다', (tester) async {
