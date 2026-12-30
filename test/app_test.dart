@@ -1413,6 +1413,33 @@ void main() {
     );
   });
 
+  // 내용이 늘어나는 동안에는 유리 카드가 뒤의 풍경을 흐리게 만들지 못한다.
+  testWidgets('스크롤이 끝에 닿은 뒤 더 밀어도 카드가 늘어나지 않는다', (tester) async {
+    await finishOnboarding();
+    await insertCheer();
+    await pumpApp(tester);
+
+    for (final tab in ['홈', '기록', '설정']) {
+      await tapText(tester, tab);
+      final card = find
+          .descendant(
+            of: find.byType(Scrollable),
+            matching: find.byType(GlassCard),
+          )
+          .first;
+      final before = tester.getRect(card);
+
+      final gesture = await tester.startGesture(tester.getCenter(card));
+      for (var i = 0; i < 5; i++) {
+        await gesture.moveBy(const Offset(0, 40));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(tester.getRect(card), before, reason: tab);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('설정을 끝까지 내리면 버전 카드가 탭과 떨어져 있다', (tester) async {
     tester.view
       ..physicalSize = const Size(360, 780)
