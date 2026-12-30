@@ -12,6 +12,8 @@ flutter analyze   # 코드 검사
 flutter test      # 테스트
 ```
 
+PR을 올리거나 `main`에 푸시하면 GitHub Actions가 코드 검사, 테스트, 릴리스 APK 빌드를 자동으로 실행한다([`ci.yml`](.github/workflows/ci.yml)). 여기서 만든 APK는 빌드 확인용이며 배포하지 않는다.
+
 ## 릴리스
 
 앱이 GitHub 최신 릴리스로 업데이트하므로, 올리기 전에 [지켜야 할 조건](docs/adr/005-GitHub-릴리스로-앱-내-업데이트.md#릴리스할-때-지켜야-할-것)을 확인한다.
