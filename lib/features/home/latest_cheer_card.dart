@@ -18,13 +18,8 @@ class LatestCheerCard extends ConsumerWidget {
     return GlassCard(
       // 위쪽은 카드에 앉은 캐릭터의 발과 글자가 겹치지 않게 더 띄운다.
       padding: const EdgeInsets.fromLTRB(22, 30, 22, 22),
-      child: switch (ref.watch(historyProvider)) {
-        AsyncData(:final value) => _content(
-          context,
-          ref,
-          // 문구가 없는 응원은 보여줄 내용이 없다.
-          value.where((entry) => entry.phrase != null).firstOrNull,
-        ),
+      child: switch (ref.watch(latestCheerProvider)) {
+        AsyncData(:final value) => _content(context, ref, value),
         AsyncError() => const Text('응원을 불러오지 못했습니다.'),
         _ => const SizedBox(width: double.infinity),
       },
