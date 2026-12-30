@@ -39,13 +39,20 @@ class HomeScreen extends ConsumerWidget {
     };
     return SceneScaffold(
       body: SafeArea(
+        // 내용이 아래쪽 탭 뒤로 비치도록, 탭 높이만큼의 여백은 스크롤 안에 둔다.
+        bottom: false,
         // 화면이 작거나 글자가 크면 스크롤되고, 남는 공간은 캐릭터 위아래에 둔다.
         child: CustomScrollView(
           slivers: [
             SliverFillRemaining(
               hasScrollBody: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  24,
+                  20,
+                  24 + MediaQuery.paddingOf(context).bottom,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
