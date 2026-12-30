@@ -69,6 +69,7 @@ class LatestCheerCard extends ConsumerWidget {
         ),
         const SizedBox(height: 14),
         ReplyButtons(
+          cheerId: cheer.id,
           reply: reaction?.reply,
           onChanged: (reply) => store.setReply(cheer.id, reply),
         ),

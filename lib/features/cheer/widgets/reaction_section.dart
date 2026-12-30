@@ -31,6 +31,7 @@ class ReactionSection extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         ReplyButtons(
+          cheerId: cheerId,
           reply: reaction?.reply,
           onChanged: (reply) => store.setReply(cheerId, reply),
         ),

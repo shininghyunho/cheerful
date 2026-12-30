@@ -203,7 +203,7 @@ void main() {
   testWidgets('홈에서 최근 응원에 바로 좋아요와 답장을 남기고, 바꾸고, 지울 수 있다', (tester) async {
     await finishOnboarding();
     await insertCheer('advice-002');
-    await db
+    final id = await db
         .into(db.cheers)
         .insert(
           CheersCompanion.insert(
@@ -226,14 +226,15 @@ void main() {
       return (reaction.liked, reaction.reply);
     }
 
-    await tapVisible(tester, find.text('맞아 할 수 있어'));
-    expect(await saved(), (true, '맞아 할 수 있어'));
-    await tapVisible(tester, find.text('감동이야'));
-    expect(await saved(), (true, '감동이야'));
+    final [first, second, _] = replyOptionsFor(id);
+    await tapVisible(tester, find.text(first));
+    expect(await saved(), (true, first));
+    await tapVisible(tester, find.text(second));
+    expect(await saved(), (true, second));
     expect(find.text('경험치 10 / 100'), findsOneWidget);
 
     // 고른 답장을 다시 누르면 답장만 지워진다.
-    await tapVisible(tester, find.text('감동이야'));
+    await tapVisible(tester, find.text(second));
     expect(await saved(), (true, null));
   });
 
@@ -254,9 +255,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('고마워'), findsOneWidget);
 
-    await tapVisible(tester, find.text('그래 해보자'));
+    final option = replyOptionsFor(id).first;
+    await tapVisible(tester, find.text(option));
     expect(find.text('고마워'), findsNothing);
-    expect((await db.select(db.reactions).getSingle()).reply, '그래 해보자');
+    expect((await db.select(db.reactions).getSingle()).reply, option);
   });
 
   testWidgets('작은 화면과 큰 글자에서도 답장 버튼이 잘리지 않는다', (tester) async {
@@ -271,7 +273,7 @@ void main() {
     await pumpApp(tester);
 
     void expectLabelsInsideButtons() {
-      for (final option in replyOptions) {
+      for (final option in replyOptionsFor(id)) {
         final button = tester.getRect(
           find.widgetWithText(FilledButton, option),
         );
@@ -639,11 +641,12 @@ void main() {
   testWidgets('좋아요와 답장이 저장되고 다시 열었을 때 표시된다', (tester) async {
     await finishOnboarding();
     final id = await insertCheer();
+    final [selected, other, _] = replyOptionsFor(id);
     await pumpApp(tester);
     gateway.tap(id);
     await tester.pumpAndSettle();
 
-    await tapVisible(tester, find.text('감동이야'));
+    await tapVisible(tester, find.text(selected));
     await tester.ensureVisible(find.byTooltip('좋아요'));
     await tester.tap(find.byTooltip('좋아요'));
     await tester.pumpAndSettle();
@@ -654,16 +657,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('좋아요 취소'), findsOneWidget);
     expect(
-      tester.getSemantics(find.text('감동이야')),
+      tester.getSemantics(find.text(selected)),
       isSemantics(isButton: true, isSelected: true),
     );
     expect(
-      tester.getSemantics(find.text('그래 해보자')),
+      tester.getSemantics(find.text(other)),
       isSemantics(isButton: true, isSelected: false),
     );
 
     // 고른 답장을 다시 누르면 지워지고 좋아요는 남는다.
-    await tapVisible(tester, find.text('감동이야'));
+    await tapVisible(tester, find.text(selected));
     final reaction = await db.select(db.reactions).getSingle();
     expect((reaction.liked, reaction.reply), (true, null));
   });
@@ -792,7 +795,8 @@ void main() {
 
   testWidgets('기록을 눌러 상세에서 반응하고 돌아오면 바로 표시된다', (tester) async {
     await finishOnboarding();
-    await insertHistory('advice-001', DateTime(2026, 12, 1, 8));
+    final id = await insertHistory('advice-001', DateTime(2026, 12, 1, 8));
+    final option = replyOptionsFor(id).first;
     await pumpApp(tester);
     await openHistory(tester);
     expect(find.byIcon(Icons.favorite), findsNothing);
@@ -800,7 +804,7 @@ void main() {
     await tester.tap(findPhrase(firstPhrase));
     await tester.pumpAndSettle();
     expect(find.text('도착한 응원'), findsOneWidget);
-    await tapVisible(tester, find.text('감동이야'));
+    await tapVisible(tester, find.text(option));
     await tester.ensureVisible(find.byTooltip('좋아요'));
     await tester.tap(find.byTooltip('좋아요'));
     await tester.pumpAndSettle();
@@ -808,7 +812,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('응원 기록'), findsOneWidget);
-    expect(find.text('오전 8:00\n내 답장: 감동이야'), findsOneWidget);
+    expect(find.text('오전 8:00\n내 답장: $option'), findsOneWidget);
     expect(find.byIcon(Icons.favorite), findsOneWidget);
   });
 
@@ -1251,14 +1255,15 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await finishOnboarding();
-    await insertCheer();
+    final id = await insertCheer();
+    final options = replyOptionsFor(id);
     await pumpApp(tester);
-    await tapText(tester, '맞아 할 수 있어');
+    await tapText(tester, options.first);
 
     final tabs = tester.getRect(find.byType(BottomTabs));
     for (final finder in [
       find.byType(LinearProgressIndicator),
-      find.text(replyOptions.last),
+      find.text(options.last),
     ]) {
       final rect = tester.getRect(finder);
       expect(rect.top, greaterThanOrEqualTo(0));
