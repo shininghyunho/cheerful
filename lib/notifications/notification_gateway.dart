@@ -29,7 +29,8 @@ abstract interface class NotificationGateway {
   /// 사라지지만 이 목록에는 남는다.
   Future<Set<int>> pendingCheerIds();
 
-  /// [cheerIds] 중 기기에 알람이 실제로 등록되어 있는 것.
+  /// [cheerIds] 중 기기에 알람이 실제로 등록되어 있는 것. 앱 이름이 바뀌기 전의
+  /// 제목으로 등록된 것은 새 제목으로 다시 등록하도록 뺀다.
   Future<Set<int>> registeredCheerIds(List<int> cheerIds);
 
   Future<void> cancel(int cheerId);
@@ -40,6 +41,7 @@ abstract interface class NotificationGateway {
 
 class LocalNotificationGateway implements NotificationGateway {
   static const _alarms = MethodChannel('cheerful/alarms');
+  static const _title = '응원할게';
 
   final _plugin = FlutterLocalNotificationsPlugin();
 
@@ -85,7 +87,7 @@ class LocalNotificationGateway implements NotificationGateway {
     required DateTime at,
   }) => _plugin.zonedSchedule(
     id: cheerId,
-    title: '응원할게',
+    title: _title,
     body: text,
     payload: '$cheerId',
     // 반복 없이 한 번만 울리므로 같은 순간을 UTC로 나타내면 충분하다.
@@ -111,9 +113,18 @@ class LocalNotificationGateway implements NotificationGateway {
   };
 
   @override
-  Future<Set<int>> registeredCheerIds(List<int> cheerIds) async => {
-    ...?await _alarms.invokeListMethod<int>('registered', cheerIds),
-  };
+  Future<Set<int>> registeredCheerIds(List<int> cheerIds) async {
+    final titled = {
+      for (final request in await _plugin.pendingNotificationRequests())
+        if (request.title == _title) request.id,
+    };
+    return {
+      ...?await _alarms.invokeListMethod<int>('registered', [
+        for (final id in cheerIds)
+          if (titled.contains(id)) id,
+      ]),
+    };
+  }
 
   @override
   Future<void> cancel(int cheerId) => _plugin.cancel(id: cheerId);
