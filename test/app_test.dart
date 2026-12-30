@@ -62,8 +62,21 @@ void main() {
   late AppDatabase db;
   late FakeNotificationGateway gateway;
   late _FakeUpdateController updater;
+  late List<String> keyboardCalls;
+
+  /// 키보드가 다 내려갔는지 알려주는 Android의 응답. 기본은 바로 닫힌다.
+  late Future<bool> Function() hideKeyboard;
 
   setUp(() {
+    keyboardCalls = [];
+    hideKeyboard = () async => true;
+    TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('cheerful/keyboard'), (
+          call,
+        ) async {
+          keyboardCalls.add(call.method);
+          return call.method == 'hide' ? await hideKeyboard() : null;
+        });
     db = AppDatabase(
       // 화면이 사라질 때 DB 구독도 바로 끝나야 위젯 테스트가 통과한다.
       DatabaseConnection(
@@ -319,6 +332,66 @@ void main() {
     }
     final reaction = await db.select(db.reactions).getSingle();
     expect((reaction.liked, reaction.reply), (true, option));
+  });
+
+  testWidgets('키보드가 다 내려간 뒤에 포커스가 풀리고, 답장은 바로 저장된다', (tester) async {
+    await finishOnboarding();
+    await insertCheer();
+    await pumpApp(tester);
+    final input = find.byType(TextField);
+
+    for (final (text, send) in [
+      ('버튼', () => tester.tap(find.byTooltip('답장 보내기'))),
+      ('완료', () => tester.testTextInput.receiveAction(TextInputAction.done)),
+    ]) {
+      final lowered = Completer<bool>();
+      hideKeyboard = () => lowered.future;
+      await tapVisible(tester, input);
+      await tester.enterText(input, text);
+      await tester.pump();
+      await send();
+      await tester.pumpAndSettle();
+      expect((await db.select(db.reactions).getSingle()).reply, text);
+      expect(input, findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      lowered.complete(true);
+      await tester.pumpAndSettle();
+      expect(input, findsNothing);
+      expect(find.text(text), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      await tapVisible(tester, find.byTooltip('답장 지우기'));
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    }
+  });
+
+  testWidgets('키보드가 내려가는 도중에 입력 칸을 누르면 계속 쓸 수 있다', (tester) async {
+    await finishOnboarding();
+    final id = await insertCheer();
+    await pumpApp(tester);
+    final input = find.byType(TextField);
+    final option = replyOptionsFor(id).first;
+    final lowered = Completer<bool>();
+    hideKeyboard = () => lowered.future;
+
+    await tapVisible(tester, input);
+    await tester.enterText(input, '쓰던 글');
+    await tapVisible(tester, find.text(option));
+    expect((await db.select(db.reactions).getSingle()).reply, option);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tapVisible(tester, input);
+    expect(keyboardCalls, ['hide', 'reopen']);
+    lowered.complete(false);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(find.text('쓰던 글'), findsOneWidget);
+
+    // 다시 바깥을 누르면 닫힌다.
+    hideKeyboard = () async => true;
+    await tapVisible(tester, find.byTooltip('좋아요'));
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 
   testWidgets('키보드가 올라와도 답장 입력 칸이 가려지지 않는다', (tester) async {

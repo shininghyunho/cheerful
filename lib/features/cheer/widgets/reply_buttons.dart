@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../slow_keyboard.dart';
+
 /// 답장으로 고를 수 있는 문구. 다짐, 감동, 고마움으로 나눈다.
 ///
 /// 오래된 휴대폰에서도 보이도록 2018년 이전에 나온 이모지만 쓴다.
@@ -84,42 +86,14 @@ class ReplyButtons extends StatelessWidget {
         if (options.contains(reply))
           Text('고른 답장을 한 번 더 누르면 지워져요.', style: hintStyle),
         const SizedBox(height: 4),
-        // 직접 썼거나, 버튼에서 빠진 문구로 보낸 답장.
-        if (reply != null && !options.contains(reply))
-          _ownReply(theme, reply)
-        else
-          // 새 응원으로 바뀌면, 쓰던 글이 다른 응원의 답장이 되지 않게 비운다.
-          _ReplyInput(key: ValueKey(cheerId), onSend: onChanged),
+        // 새 응원으로 바뀌면, 쓰던 글이 다른 응원의 답장이 되지 않게 비운다.
+        _ReplyInput(
+          key: ValueKey(cheerId),
+          // 직접 썼거나, 버튼에서 빠진 문구로 보낸 답장.
+          ownReply: options.contains(reply) ? null : reply,
+          onChanged: onChanged,
+        ),
       ],
-    );
-  }
-
-  Widget _ownReply(ThemeData theme, String reply) {
-    final colors = theme.colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.primary,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Row(
-        children: [
-          const SizedBox(width: 16),
-          Expanded(
-            child: Text(
-              reply,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onPrimary,
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: '답장 지우기',
-            color: colors.onPrimary,
-            onPressed: () => onChanged(''),
-            icon: const Icon(Icons.close, size: 20),
-          ),
-        ],
-      ),
     );
   }
 
@@ -153,10 +127,16 @@ class ReplyButtons extends StatelessWidget {
   }
 }
 
+/// 답장을 직접 쓰는 입력 칸. 직접 쓴 답장이 있으면 그 답장을 대신 보여준다.
 class _ReplyInput extends StatefulWidget {
-  const _ReplyInput({super.key, required this.onSend});
+  const _ReplyInput({
+    super.key,
+    required this.ownReply,
+    required this.onChanged,
+  });
 
-  final ValueChanged<String> onSend;
+  final String? ownReply;
+  final ValueChanged<String> onChanged;
 
   @override
   State<_ReplyInput> createState() => _ReplyInputState();
@@ -165,22 +145,72 @@ class _ReplyInput extends StatefulWidget {
 class _ReplyInputState extends State<_ReplyInput> {
   final _controller = TextEditingController();
 
+  /// 키보드를 내리는 중일 때만 값이 있다.
+  Future<void>? _closing;
+
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
-  void _send() {
-    FocusScope.of(context).unfocus();
-    if (_controller.text.trim().isEmpty) return;
-    widget.onSend(_controller.text);
-    _controller.clear();
+  Future<void> _close() => _closing ??= _lowerKeyboard();
+
+  Future<void> _lowerKeyboard() async {
+    final closed = await hideKeyboardSlowly();
+    if (!mounted) return;
+    // 먼저 포커스를 풀면 시스템이 키보드를 빠르게 닫으므로, 다 내려간 뒤에 푼다.
+    if (closed) FocusScope.of(context).unfocus();
+    setState(() => _closing = null);
+  }
+
+  /// 키보드가 내려가는 도중에 입력 칸을 다시 누르면 계속 쓸 수 있게 한다.
+  void _reopen() {
+    if (_closing != null && widget.ownReply == null) reopenKeyboard();
+  }
+
+  Future<void> _send() async {
+    final hasText = _controller.text.trim().isNotEmpty;
+    if (hasText) widget.onChanged(_controller.text);
+    await _close();
+    if (mounted && hasText) _controller.clear();
+  }
+
+  Widget _ownReply(ThemeData theme, String reply) {
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primary,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              reply,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onPrimary,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: '답장 지우기',
+            color: colors.onPrimary,
+            onPressed: () => widget.onChanged(''),
+            icon: const Icon(Icons.close, size: 20),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ownReply = widget.ownReply;
+    // 내려가는 도중에 입력 칸이 사라지면 키보드가 바로 닫히므로, 다 내려간 뒤에 바꾼다.
+    if (ownReply != null && _closing == null) return _ownReply(theme, ownReply);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
@@ -194,9 +224,11 @@ class _ReplyInputState extends State<_ReplyInput> {
       maxLines: 3,
       keyboardType: TextInputType.text,
       textInputAction: TextInputAction.done,
-      onSubmitted: (_) => _send(),
+      // onSubmitted를 쓰면 _send를 부르기 전에 포커스가 풀려 키보드가 빠르게 닫힌다.
+      onEditingComplete: _send,
+      onTap: _reopen,
       // Android에서는 바깥을 눌러도 키보드가 저절로 닫히지 않는다.
-      onTapOutside: (_) => FocusScope.of(context).unfocus(),
+      onTapOutside: (_) => _close(),
       style: theme.textTheme.bodyMedium,
       decoration: InputDecoration(
         hintText: '하고 싶은 말을 써보세요',

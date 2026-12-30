@@ -2,6 +2,7 @@ package com.shininghyunho.cheerful
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.FileProvider
@@ -35,6 +36,20 @@ class MainActivity : FlutterActivity() {
                     // 여기서 난 예외는 Flutter가 Dart 쪽 PlatformException으로 전달한다.
                     "install" -> {
                         openInstaller(File(call.arguments<String>()!!))
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // 키보드가 닫히는 속도는 Android 11부터 바꿀 수 있다.
+        val keyboard =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) SlowKeyboard(window) else null
+        MethodChannel(messenger, "cheerful/keyboard")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hide" -> if (keyboard == null) result.success(true) else keyboard.hide(result)
+                    "reopen" -> {
+                        keyboard?.reopen()
                         result.success(null)
                     }
                     else -> result.notImplemented()
