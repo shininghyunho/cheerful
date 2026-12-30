@@ -85,7 +85,7 @@ class LocalNotificationGateway implements NotificationGateway {
     required DateTime at,
   }) => _plugin.zonedSchedule(
     id: cheerId,
-    title: '응원의 한마디',
+    title: '응원할게',
     body: text,
     payload: '$cheerId',
     // 반복 없이 한 번만 울리므로 같은 순간을 UTC로 나타내면 충분하다.

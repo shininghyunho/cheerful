@@ -84,7 +84,7 @@ class _CheerfulAppState extends ConsumerState<CheerfulApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: '응원의 한마디',
+      title: '응원할게',
       theme: themeFor(ref.watch(dayPartProvider)),
       // 스크롤 끝에서 내용이 늘어나는 동안에는 유리 카드가 뒤의 풍경을 읽지 못해
       // 흐림 효과가 사라지므로, 늘어나는 효과를 끈다.

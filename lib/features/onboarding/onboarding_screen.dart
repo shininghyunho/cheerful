@@ -55,7 +55,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final (title, body) = switch (_step) {
-      0 => ('응원의 한마디', const _Guide()),
+      0 => ('응원할게', const _Guide()),
       1 => (
         '어떤 응원을 받고 싶나요?',
         StylePicker(

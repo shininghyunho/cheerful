@@ -477,6 +477,7 @@ void main() {
   testWidgets('처음 실행하면 온보딩을 거쳐 알림이 예약되고 홈이 열린다', (tester) async {
     gateway.enabled = false;
     await pumpApp(tester);
+    expect(find.text('응원할게'), findsOneWidget);
     expect(find.text('정해둔 시간에 응원 알림이 와요'), findsOneWidget);
     await tapText(tester, '다음');
 
