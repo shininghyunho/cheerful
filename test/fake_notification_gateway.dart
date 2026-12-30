@@ -1,3 +1,4 @@
+import 'package:cheerful/data/database/enums.dart';
 import 'package:cheerful/notifications/notification_gateway.dart';
 
 class FakeNotificationGateway implements NotificationGateway {
@@ -6,6 +7,7 @@ class FakeNotificationGateway implements NotificationGateway {
 
   /// 알림 패키지의 예약 목록. 알람이 사라져도 남는다.
   final Set<int> pending = {};
+  final Map<int, NotificationMode> modes = {};
   int scheduleCalls = 0;
   int? launchedBy;
   bool enabled = true;
@@ -34,7 +36,9 @@ class FakeNotificationGateway implements NotificationGateway {
     required int cheerId,
     required String text,
     required DateTime at,
+    required NotificationMode mode,
   }) async {
+    modes[cheerId] = mode;
     scheduleCalls++;
     pending.add(cheerId);
     scheduled[cheerId] = at;
@@ -44,8 +48,13 @@ class FakeNotificationGateway implements NotificationGateway {
   Future<Set<int>> pendingCheerIds() async => {...pending};
 
   @override
-  Future<Set<int>> registeredCheerIds(List<int> cheerIds) async =>
-      cheerIds.where(scheduled.containsKey).toSet();
+  Future<Set<int>> registeredCheerIds(
+    List<int> cheerIds,
+    NotificationMode mode,
+  ) async => {
+    for (final id in cheerIds)
+      if (scheduled.containsKey(id) && modes[id] == mode) id,
+  };
 
   @override
   Future<void> cancel(int cheerId) async {

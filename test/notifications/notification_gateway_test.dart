@@ -1,3 +1,4 @@
+import 'package:cheerful/data/database/enums.dart';
 import 'package:cheerful/notifications/notification_gateway.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -27,6 +28,40 @@ void main() {
       ],
     );
 
-    expect(await LocalNotificationGateway().registeredCheerIds([1, 2, 3]), {2});
+    expect(
+      await LocalNotificationGateway().registeredCheerIds([
+        1,
+        2,
+        3,
+      ], NotificationMode.sound),
+      {2},
+    );
+  });
+
+  test('지금 모드와 다른 모드로 등록된 알림은 다시 등록하도록 뺀다', () async {
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('dexterous.com/flutter/local_notifications'),
+      (call) async => [
+        {'id': 1, 'title': '응원할게', 'body': '문구', 'payload': '1'},
+        {'id': 2, 'title': '응원할게', 'body': '문구', 'payload': '2:vibrate'},
+        {'id': 3, 'title': '응원할게', 'body': '문구', 'payload': '3:silent'},
+      ],
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('cheerful/alarms'),
+      (call) async => call.arguments,
+    );
+
+    final gateway = LocalNotificationGateway();
+    for (final (mode, id) in [
+      (NotificationMode.sound, 1),
+      (NotificationMode.vibrate, 2),
+      (NotificationMode.silent, 3),
+    ]) {
+      expect(await gateway.registeredCheerIds([1, 2, 3], mode), {id});
+    }
   });
 }

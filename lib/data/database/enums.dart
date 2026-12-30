@@ -8,6 +8,9 @@ enum CheerStyle { comfort, advice, wakeup, quote, fortune }
 /// 알림 시간대. 문구 JSON의 `times` 값과 같다.
 enum TimeSlot { morning, afternoon, night }
 
+/// 응원 알림이 울리는 방식. [sound]는 진동도 함께 울린다.
+enum NotificationMode { sound, vibrate, silent }
+
 /// 응원의 발송 상태.
 ///
 /// [sent]는 예약 시각이 지났다는 뜻이며, 알림이 실제로 표시되었는지는 알 수 없다.

@@ -3,6 +3,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../data/database/enums.dart';
+
 /// 기기의 알림 기능. 테스트에서는 가짜 구현으로 바꾼다.
 abstract interface class NotificationGateway {
   /// 앱이 켜져 있을 때 알림을 누르면 [onTap]에 응원 ID를 넘긴다.
@@ -23,6 +25,7 @@ abstract interface class NotificationGateway {
     required int cheerId,
     required String text,
     required DateTime at,
+    required NotificationMode mode,
   });
 
   /// 알림 패키지가 저장해 둔 예약 목록. 앱을 강제 종료하면 기기의 알람은
@@ -30,8 +33,11 @@ abstract interface class NotificationGateway {
   Future<Set<int>> pendingCheerIds();
 
   /// [cheerIds] 중 기기에 알람이 실제로 등록되어 있는 것. 앱 이름이 바뀌기 전의
-  /// 제목으로 등록된 것은 새 제목으로 다시 등록하도록 뺀다.
-  Future<Set<int>> registeredCheerIds(List<int> cheerIds);
+  /// 제목이나 [mode]와 다른 방식으로 등록된 것은 다시 등록하도록 뺀다.
+  Future<Set<int>> registeredCheerIds(
+    List<int> cheerIds,
+    NotificationMode mode,
+  );
 
   Future<void> cancel(int cheerId);
 
@@ -45,6 +51,13 @@ class LocalNotificationGateway implements NotificationGateway {
 
   final _plugin = FlutterLocalNotificationsPlugin();
 
+  /// 예약에 적어 두는 값. 소리 모드는 모드를 저장하기 전에 등록한 알림과 같다.
+  static String _payload(int cheerId, NotificationMode mode) =>
+      mode == NotificationMode.sound ? '$cheerId' : '$cheerId:${mode.name}';
+
+  static int? _cheerId(String? payload) =>
+      int.tryParse(payload?.split(':').first ?? '');
+
   @override
   Future<void> initialize({required void Function(int cheerId) onTap}) async {
     await _plugin.initialize(
@@ -52,7 +65,7 @@ class LocalNotificationGateway implements NotificationGateway {
         android: AndroidInitializationSettings('ic_notification'),
       ),
       onDidReceiveNotificationResponse: (response) {
-        final id = int.tryParse(response.payload ?? '');
+        final id = _cheerId(response.payload);
         if (id != null) onTap(id);
       },
     );
@@ -62,7 +75,7 @@ class LocalNotificationGateway implements NotificationGateway {
   Future<int?> launchCheerId() async {
     final details = await _plugin.getNotificationAppLaunchDetails();
     if (details == null || !details.didNotificationLaunchApp) return null;
-    return int.tryParse(details.notificationResponse?.payload ?? '');
+    return _cheerId(details.notificationResponse?.payload);
   }
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
@@ -85,19 +98,31 @@ class LocalNotificationGateway implements NotificationGateway {
     required int cheerId,
     required String text,
     required DateTime at,
+    required NotificationMode mode,
   }) => _plugin.zonedSchedule(
     id: cheerId,
     title: _title,
     body: text,
-    payload: '$cheerId',
+    payload: _payload(cheerId, mode),
     // 반복 없이 한 번만 울리므로 같은 순간을 UTC로 나타내면 충분하다.
     scheduledDate: tz.TZDateTime.from(at, tz.UTC),
     // 정확한 알람 권한을 쓰지 않으므로 늦게 울릴 수 있다.
     androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     notificationDetails: NotificationDetails(
+      // Android 8.0부터 채널의 소리와 진동은 바꿀 수 없어 모드마다 채널을 둔다.
       android: AndroidNotificationDetails(
-        'cheers',
-        '응원 알림',
+        switch (mode) {
+          NotificationMode.sound => 'cheers',
+          NotificationMode.vibrate => 'cheers_vibrate',
+          NotificationMode.silent => 'cheers_silent',
+        },
+        switch (mode) {
+          NotificationMode.sound => '응원 알림',
+          NotificationMode.vibrate => '응원 알림 (진동)',
+          NotificationMode.silent => '응원 알림 (무음)',
+        },
+        playSound: mode == NotificationMode.sound,
+        enableVibration: mode != NotificationMode.silent,
         channelDescription: '정해둔 시간에 보내는 응원',
         importance: Importance.high,
         priority: Priority.high,
@@ -113,15 +138,20 @@ class LocalNotificationGateway implements NotificationGateway {
   };
 
   @override
-  Future<Set<int>> registeredCheerIds(List<int> cheerIds) async {
-    final titled = {
+  Future<Set<int>> registeredCheerIds(
+    List<int> cheerIds,
+    NotificationMode mode,
+  ) async {
+    final current = {
       for (final request in await _plugin.pendingNotificationRequests())
-        if (request.title == _title) request.id,
+        if (request.title == _title &&
+            request.payload == _payload(request.id, mode))
+          request.id,
     };
     return {
       ...?await _alarms.invokeListMethod<int>('registered', [
         for (final id in cheerIds)
-          if (titled.contains(id)) id,
+          if (current.contains(id)) id,
       ]),
     };
   }

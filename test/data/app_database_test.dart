@@ -233,6 +233,28 @@ INSERT INTO notification_settings VALUES ('morning', 600, 0), ('afternoon', 600,
       expect(await alarmsOf(db), hasLength(1));
     });
 
+    test('버전 2에서 온보딩을 마쳤으면 알림 모드는 소리다', () async {
+      final db = openOld(2, "INSERT INTO user_settings VALUES (1, 'quote');");
+      final settings = await db.select(db.userSettings).getSingle();
+      expect(settings.notificationMode, NotificationMode.sound);
+    });
+
+    test('버전 3에서 올리면 설정을 남기고 알림 모드는 소리다', () async {
+      final db = AppDatabase(
+        NativeDatabase.memory(
+          setup: (raw) => raw
+            ..execute(
+              'CREATE TABLE user_settings (id INTEGER NOT NULL CHECK(id = 1), PRIMARY KEY (id))',
+            )
+            ..execute('INSERT INTO user_settings VALUES (1)')
+            ..execute('PRAGMA user_version = 3'),
+        ),
+      );
+      addTearDown(db.close);
+      final settings = await db.select(db.userSettings).getSingle();
+      expect(settings.notificationMode, NotificationMode.sound);
+    });
+
     test('버전 1이면 온보딩과 앞으로의 예약을 지우고 기록은 남긴다', () async {
       // 앱을 열지 않아 아직 scheduled인 응원도 예약 시각이 지났으면 받은 것이다.
       final db = openOld(1, """

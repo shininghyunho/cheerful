@@ -176,15 +176,22 @@ class CheerScheduler {
       for (final c in cheers)
         if (c.status == CheerStatus.scheduled && c.scheduledAt.isAfter(now)) c,
     ];
+    final settings = await _db.select(_db.userSettings).getSingleOrNull();
+    final mode = settings?.notificationMode ?? NotificationMode.sound;
     final registered = await _gateway.registeredCheerIds([
       for (final c in upcoming) c.id,
-    ]);
+    ], mode);
     final textById = {for (final p in phrases) p.id: p.text};
     for (final c in upcoming) {
       final text = textById[c.phraseId];
       if (text == null || registered.contains(c.id)) continue;
       if (!c.scheduledAt.isAfter(_now())) continue;
-      await _gateway.schedule(cheerId: c.id, text: text, at: c.scheduledAt);
+      await _gateway.schedule(
+        cheerId: c.id,
+        text: text,
+        at: c.scheduledAt,
+        mode: mode,
+      );
     }
   }
 }

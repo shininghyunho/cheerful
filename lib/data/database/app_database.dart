@@ -16,7 +16,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'cheerful'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -58,6 +58,9 @@ FROM old_settings ORDER BY enabled DESC, minute_of_day""");
         await customStatement('DROP TABLE old_settings');
         await m.dropColumn(userSettings, 'style');
         await m.dropColumn(cheers, 'slot');
+      }
+      if (from < 4) {
+        await m.addColumn(userSettings, userSettings.notificationMode);
       }
     },
     beforeOpen: (details) async {
