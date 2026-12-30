@@ -2,6 +2,30 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/database/enums.dart';
 
+/// 응원 스타일의 이름, 아이콘, 색.
+extension CheerStyleView on CheerStyle {
+  String get label => switch (this) {
+    CheerStyle.comfort => '응원의 말',
+    CheerStyle.advice => '현실적인 조언',
+    CheerStyle.wakeup => '각성하는 말',
+    CheerStyle.quote => '명언',
+  };
+
+  IconData get icon => switch (this) {
+    CheerStyle.comfort => Icons.favorite_border,
+    CheerStyle.advice => Icons.check,
+    CheerStyle.wakeup => Icons.bolt,
+    CheerStyle.quote => Icons.format_quote,
+  };
+
+  Color get color => switch (this) {
+    CheerStyle.comfort => const Color(0xFFB3365B),
+    CheerStyle.advice => const Color(0xFF1F5FA8),
+    CheerStyle.wakeup => const Color(0xFF8F4700),
+    CheerStyle.quote => const Color(0xFF5B3F99),
+  };
+}
+
 /// 응원 스타일 4개 중 하나를 고르는 목록.
 class StylePicker extends StatelessWidget {
   const StylePicker({
@@ -25,20 +49,13 @@ class StylePicker extends StatelessWidget {
           for (final style in CheerStyle.values)
             RadioListTile(
               value: style,
-              title: Text(_label(style)),
+              title: Text(style.label),
               subtitle: Text(_description(style)),
             ),
         ],
       ),
     );
   }
-
-  static String _label(CheerStyle style) => switch (style) {
-    CheerStyle.comfort => '응원의 말',
-    CheerStyle.advice => '현실적인 조언',
-    CheerStyle.wakeup => '각성하는 말',
-    CheerStyle.quote => '명언',
-  };
 
   static String _description(CheerStyle style) => switch (style) {
     CheerStyle.comfort => '따뜻하고 부담 없는 위로',

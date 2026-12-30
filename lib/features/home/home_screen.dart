@@ -10,14 +10,14 @@ import '../settings/settings_store.dart';
 import '../settings/widgets/notification_off_banner.dart';
 import 'latest_cheer_card.dart';
 
-/// 앱의 첫 화면. 스타일을 아직 고르지 않았으면 온보딩을, 골랐으면 홈을 보여준다.
+/// 앱의 첫 화면. 온보딩을 마치지 않았으면 온보딩을, 마쳤으면 홈을 보여준다.
 class StartScreen extends ConsumerWidget {
   const StartScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return switch (ref.watch(cheerStyleProvider)) {
-      AsyncData(value: null) => const OnboardingScreen(),
+    return switch (ref.watch(onboardedProvider)) {
+      AsyncData(value: false) => const OnboardingScreen(),
       AsyncData() => const HomeScreen(),
       AsyncError() => const SceneScaffold(
         body: Center(child: Text('설정을 불러오지 못했습니다.')),

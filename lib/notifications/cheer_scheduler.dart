@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app/day_part.dart';
 import '../data/database/app_database.dart';
 import '../data/database/enums.dart';
 import '../data/phrases/cheer_phrase.dart';
@@ -11,8 +12,11 @@ import 'notification_gateway.dart';
 
 /// 앞으로 며칠치 알림을 예약해 둘지.
 ///
-/// Android는 앱 하나의 알람을 500개로 제한한다. 하루 3개이므로 90일이면 270개다.
+/// Android는 앱 하나의 알람을 500개로 제한한다. 하루에 [maxAlarms]개면 450개다.
 const scheduleDays = 90;
+
+/// 하루에 받을 수 있는 최대 알림 수.
+const maxAlarms = 5;
 
 /// DB의 응원 예약과 기기의 알림 예약을 맞춘다.
 class CheerScheduler {
@@ -32,43 +36,36 @@ class CheerScheduler {
   final Random _random;
 
   Future<void> _last = Future.value();
+  Future<void>? _waiting;
 
-  /// 앱을 열 때마다 부른다. 지난 예약을 sent로 바꾸고 [scheduleDays]일치를 채운다.
-  Future<void> sync() => _runInOrder(() => _sync());
-
-  /// 설정을 바꾼 뒤 부른다. 발송 전 예약을 버리고 다시 예약한다.
+  /// 앱을 열 때와 설정을 바꾼 뒤에 부른다. 지난 예약을 sent로 바꾸고, 설정과
+  /// 맞지 않는 예약을 지운 다음 [scheduleDays]일치를 채운다.
   ///
-  /// [slot]을 넘기면 그 시간대의 예약만 바꾼다.
-  Future<void> reschedule({TimeSlot? slot}) => _runInOrder(
-    () => _sync(discard: slot == null ? TimeSlot.values : [slot]),
-  );
+  /// 겹쳐 불러도 중복 예약하지 않도록 한 번에 하나씩 실행한다. 시간을 연달아
+  /// 바꿀 때 매번 다시 예약하지 않도록, 아직 시작하지 않은 실행은 함께 쓴다.
+  Future<void> sync() => _waiting ??= _start();
+
+  Future<void> _start() {
+    final result = _last.then((_) {
+      _waiting = null;
+      return _sync();
+    });
+    _last = result.then((_) {}, onError: (_) {});
+    return result;
+  }
 
   /// 지난 예약을 sent로 바꾸기만 한다. 기기 알림을 점검하는 [sync]는 화면을
   /// 잠시 멈추게 하므로, 화면을 옮길 때는 이 메서드를 쓴다.
   Future<void> markSent() => _markSent(_now());
 
-  /// 앱 실행과 복귀가 겹쳐도 중복 예약하지 않도록 한 번에 하나씩 실행한다.
-  Future<void> _runInOrder(Future<void> Function() action) {
-    final result = _last.then((_) => action());
-    _last = result.then((_) {}, onError: (_) {});
-    return result;
-  }
-
-  Future<void> _sync({List<TimeSlot> discard = const []}) async {
+  Future<void> _sync() async {
     final phrases = await _loadPhrases();
     final now = _now();
 
     await _db.transaction(() async {
       await _markSent(now);
-      if (discard.isNotEmpty) {
-        await (_db.delete(_db.cheers)..where(
-              (t) =>
-                  t.status.equalsValue(CheerStatus.scheduled) &
-                  t.slot.isInValues(discard),
-            ))
-            .go();
-      }
-      await _fill(phrases, now, changed: discard);
+      final onboarded = await _db.select(_db.userSettings).getSingleOrNull();
+      if (onboarded != null) await _fill(phrases, now);
     });
     await _applyToDevice(phrases);
   }
@@ -81,28 +78,53 @@ class CheerScheduler {
           ))
           .write(const CheersCompanion(status: Value(CheerStatus.sent)));
 
-  Future<void> _fill(
-    List<CheerPhrase> phrases,
-    DateTime now, {
-    required List<TimeSlot> changed,
-  }) async {
-    final setting = await _db.select(_db.userSettings).getSingleOrNull();
-    if (setting == null) return; // 온보딩 전
+  Future<void> _fill(List<CheerPhrase> phrases, DateTime now) async {
+    final styleByTime = await _styleByTime(now);
 
-    final today = DateTime(now.year, now.month, now.day);
-    final existing = await (_db.select(
+    // 시각과 스타일이 설정과 맞는 예약은 남기고 나머지는 지운다.
+    final styleById = {for (final p in phrases) p.id: p.style};
+    final scheduled = await (_db.select(
       _db.cheers,
-    )..where((t) => t.scheduledAt.isBiggerOrEqualValue(today))).get();
-    // 설정을 바꾼 시간대는 오늘 이미 받았어도 새 시간이 남아 있으면 또 보낸다.
-    final filled = {
-      for (final c in existing)
-        if (c.status == CheerStatus.scheduled || !changed.contains(c.slot))
-          (_dateOf(c.scheduledAt), c.slot),
-    };
-    final lastUsedAt = await _db.lastUsedAtByPhrase();
-    final slots = await (_db.select(
-      _db.notificationSettings,
-    )..where((t) => t.enabled)).get();
+    )..where((t) => t.status.equalsValue(CheerStatus.scheduled))).get();
+    final filled = <DateTime>{};
+    final outdated = [
+      for (final c in scheduled)
+        if (styleByTime[c.scheduledAt] == null ||
+            styleByTime[c.scheduledAt] != styleById[c.phraseId] ||
+            !filled.add(c.scheduledAt))
+          c.id,
+    ];
+    await (_db.delete(_db.cheers)..where((t) => t.id.isIn(outdated))).go();
+
+    final usedAt = await _db.usedAtByPhrase(now.subtract(reuseInterval));
+    for (final MapEntry(key: at, value: style) in styleByTime.entries) {
+      if (filled.contains(at)) continue;
+      final phrase = pickPhrase(
+        phrases: phrases,
+        style: style,
+        slot: switch (DayPart.at(at)) {
+          DayPart.morning => TimeSlot.morning,
+          DayPart.noon => TimeSlot.afternoon,
+          DayPart.evening => TimeSlot.night,
+        },
+        scheduledAt: at,
+        usedAt: usedAt,
+        random: _random,
+      );
+      (usedAt[phrase.id] ??= []).add(at);
+      await _db
+          .into(_db.cheers)
+          .insert(CheersCompanion.insert(phraseId: phrase.id, scheduledAt: at));
+    }
+  }
+
+  /// 앞으로 [scheduleDays]일 동안 알림이 울릴 시각과 그때의 응원 스타일.
+  Future<Map<DateTime, CheerStyle>> _styleByTime(DateTime now) async {
+    final alarms =
+        await (_db.select(_db.notificationSettings)
+              ..where((t) => t.enabled)
+              ..orderBy([(t) => OrderingTerm(expression: t.minuteOfDay)]))
+            .get();
     final end = DateTime(
       now.year,
       now.month,
@@ -111,40 +133,20 @@ class CheerScheduler {
       now.minute,
       now.second,
     );
-
+    final styleByTime = <DateTime, CheerStyle>{};
     for (var day = 0; day <= scheduleDays; day++) {
-      for (final slot in slots) {
+      for (final alarm in alarms) {
         final at = DateTime(
           now.year,
           now.month,
           now.day + day,
-          slot.minuteOfDay ~/ 60,
-          slot.minuteOfDay % 60,
+          alarm.minuteOfDay ~/ 60,
+          alarm.minuteOfDay % 60,
         );
-        if (!at.isAfter(now) || at.isAfter(end)) continue;
-        // 이미 채워진 날짜와 시간대에는 중복으로 예약하지 않는다.
-        if (!filled.add((_dateOf(at), slot.slot))) continue;
-
-        final phrase = pickPhrase(
-          phrases: phrases,
-          style: setting.style,
-          slot: slot.slot,
-          scheduledAt: at,
-          lastUsedAt: lastUsedAt,
-          random: _random,
-        );
-        lastUsedAt[phrase.id] = at;
-        await _db
-            .into(_db.cheers)
-            .insert(
-              CheersCompanion.insert(
-                phraseId: phrase.id,
-                slot: slot.slot,
-                scheduledAt: at,
-              ),
-            );
+        if (at.isAfter(now) && !at.isAfter(end)) styleByTime[at] = alarm.style;
       }
     }
+    return styleByTime;
   }
 
   Future<void> _applyToDevice(List<CheerPhrase> phrases) async {
@@ -182,8 +184,6 @@ class CheerScheduler {
       await _gateway.schedule(cheerId: c.id, text: text, at: c.scheduledAt);
     }
   }
-
-  static DateTime _dateOf(DateTime t) => DateTime(t.year, t.month, t.day);
 }
 
 final cheerSchedulerProvider = Provider<CheerScheduler>(

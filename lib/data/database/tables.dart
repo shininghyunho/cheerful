@@ -2,7 +2,7 @@ import 'package:drift/drift.dart';
 
 import 'enums.dart';
 
-/// 사용자 설정. 항상 최대 한 행만 있으며, 행이 없으면 온보딩 전이다.
+/// 온보딩을 마쳤는지. 항상 최대 한 행만 있으며, 행이 없으면 온보딩 전이다.
 @DataClassName('UserSetting')
 class UserSettings extends Table {
   // SQLite는 정수 기본 키의 DEFAULT를 무시하고 번호를 자동으로 매긴다.
@@ -10,25 +10,22 @@ class UserSettings extends Table {
   IntColumn get id => integer()
       .clientDefault(() => 1)
       .check(const CustomExpression<bool>('id = 1'))();
-  TextColumn get style => textEnum<CheerStyle>()();
 
   @override
   Set<Column> get primaryKey => {id};
 }
 
-/// 시간대별 알림 설정. DB를 처음 만들 때 기본값 3행이 들어간다.
+/// 매일 울리는 알림. DB를 처음 만들 때 기본값 3행이 들어간다.
 @DataClassName('NotificationSetting')
 class NotificationSettings extends Table {
-  TextColumn get slot => textEnum<TimeSlot>()();
+  IntColumn get id => integer().autoIncrement()();
 
-  /// 자정부터 지난 분. 예: 08:00은 480.
-  IntColumn get minuteOfDay => integer().check(
+  /// 자정부터 지난 분. 예: 08:00은 480. 같은 시간의 알림은 만들 수 없다.
+  IntColumn get minuteOfDay => integer().unique().check(
     const CustomExpression<bool>('minute_of_day BETWEEN 0 AND 1439'),
   )();
+  TextColumn get style => textEnum<CheerStyle>()();
   BoolColumn get enabled => boolean().withDefault(const Constant(true))();
-
-  @override
-  Set<Column> get primaryKey => {slot};
 }
 
 /// 알림으로 예약했거나 받은 응원.
@@ -42,7 +39,6 @@ class Cheers extends Table {
 
   /// 문구 JSON의 `id`.
   TextColumn get phraseId => text()();
-  TextColumn get slot => textEnum<TimeSlot>()();
   DateTimeColumn get scheduledAt => dateTime()();
   TextColumn get status => textEnum<CheerStatus>().withDefault(
     Constant(CheerStatus.scheduled.name),
