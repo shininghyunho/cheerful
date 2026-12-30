@@ -64,4 +64,39 @@ void main() {
       expect(await gateway.registeredCheerIds([1, 2, 3], mode), {id});
     }
   });
+
+  test('미리 듣기는 그 방식의 채널로 잠깐 알림을 띄운다', () async {
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    final shown = <Map<Object?, Object?>>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dexterous.com/flutter/local_notifications'),
+          (call) async {
+            if (call.method == 'show') shown.add(call.arguments as Map);
+            return null;
+          },
+        );
+
+    final gateway = LocalNotificationGateway();
+    for (final mode in NotificationMode.values) {
+      await gateway.preview(mode);
+    }
+
+    final details = [
+      for (final call in shown) call['platformSpecifics'] as Map,
+    ];
+    expect(
+      [
+        for (final d in details)
+          (d['channelId'], d['playSound'], d['enableVibration']),
+      ],
+      [
+        ('cheers', true, true),
+        ('cheers_vibrate', false, true),
+        ('cheers_silent', false, false),
+      ],
+    );
+    expect([for (final call in shown) call['id']], [0, 0, 0]);
+    expect(details.every((d) => d['timeoutAfter'] != null), isTrue);
+  });
 }

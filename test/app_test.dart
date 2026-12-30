@@ -679,6 +679,30 @@ void main() {
     expect(gateway.modes.values.toSet(), {NotificationMode.silent});
   });
 
+  testWidgets('알림 방식을 누를 때마다, 이미 고른 것도, 그 방식을 미리 들려준다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+    await tester.scrollUntilVisible(
+      find.text('무음'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    for (final label in ['소리', '진동', '진동']) {
+      await tapVisible(tester, find.text(label));
+    }
+    await waitForSync(tester);
+
+    expect(gateway.previews, [
+      NotificationMode.sound,
+      NotificationMode.vibrate,
+      NotificationMode.vibrate,
+    ]);
+    final settings = await db.select(db.userSettings).getSingle();
+    expect(settings.notificationMode, NotificationMode.vibrate);
+  });
+
   testWidgets('시계의 아이콘을 끌면 시간이 바뀐다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);

@@ -28,6 +28,9 @@ abstract interface class NotificationGateway {
     required NotificationMode mode,
   });
 
+  /// [mode]의 소리와 진동을 확인할 수 있게 알림을 잠깐 띄운다.
+  Future<void> preview(NotificationMode mode);
+
   /// 알림 패키지가 저장해 둔 예약 목록. 앱을 강제 종료하면 기기의 알람은
   /// 사라지지만 이 목록에는 남는다.
   Future<Set<int>> pendingCheerIds();
@@ -108,28 +111,46 @@ class LocalNotificationGateway implements NotificationGateway {
     scheduledDate: tz.TZDateTime.from(at, tz.UTC),
     // 정확한 알람 권한을 쓰지 않으므로 늦게 울릴 수 있다.
     androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-    notificationDetails: NotificationDetails(
-      // Android 8.0부터 채널의 소리와 진동은 바꿀 수 없어 모드마다 채널을 둔다.
-      android: AndroidNotificationDetails(
-        switch (mode) {
-          NotificationMode.sound => 'cheers',
-          NotificationMode.vibrate => 'cheers_vibrate',
-          NotificationMode.silent => 'cheers_silent',
-        },
-        switch (mode) {
-          NotificationMode.sound => '응원 알림',
-          NotificationMode.vibrate => '응원 알림 (진동)',
-          NotificationMode.silent => '응원 알림 (무음)',
-        },
-        playSound: mode == NotificationMode.sound,
-        enableVibration: mode != NotificationMode.silent,
-        channelDescription: '정해둔 시간에 보내는 응원',
-        importance: Importance.high,
-        priority: Priority.high,
-        styleInformation: BigTextStyleInformation(text),
-      ),
+    notificationDetails: _details(mode, text),
+  );
+
+  static NotificationDetails _details(
+    NotificationMode mode,
+    String text, {
+    int? timeoutAfter,
+  }) => NotificationDetails(
+    // Android 8.0부터 채널의 소리와 진동은 바꿀 수 없어 모드마다 채널을 둔다.
+    android: AndroidNotificationDetails(
+      switch (mode) {
+        NotificationMode.sound => 'cheers',
+        NotificationMode.vibrate => 'cheers_vibrate',
+        NotificationMode.silent => 'cheers_silent',
+      },
+      switch (mode) {
+        NotificationMode.sound => '응원 알림',
+        NotificationMode.vibrate => '응원 알림 (진동)',
+        NotificationMode.silent => '응원 알림 (무음)',
+      },
+      playSound: mode == NotificationMode.sound,
+      enableVibration: mode != NotificationMode.silent,
+      channelDescription: '정해둔 시간에 보내는 응원',
+      importance: Importance.high,
+      priority: Priority.high,
+      styleInformation: BigTextStyleInformation(text),
+      timeoutAfter: timeoutAfter,
     ),
   );
+
+  @override
+  Future<void> preview(NotificationMode mode) {
+    const text = '알림이 이렇게 울려요';
+    return _plugin.show(
+      id: 0, // 응원 ID는 1부터라 겹치지 않는다.
+      title: _title,
+      body: text,
+      notificationDetails: _details(mode, text, timeoutAfter: 3000),
+    );
+  }
 
   @override
   Future<Set<int>> pendingCheerIds() async => {

@@ -5,6 +5,7 @@ import '../../app/glass_card.dart';
 import '../../app/scene_scaffold.dart';
 import '../../data/database/enums.dart';
 import '../update/update_view.dart';
+import '../../notifications/notification_gateway.dart';
 import 'settings_store.dart';
 import 'widgets/cheer_clock.dart';
 import 'widgets/notification_off_banner.dart';
@@ -40,10 +41,15 @@ class _NotificationModePicker extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(notificationModeProvider).value;
     return RadioGroup<NotificationMode>(
-      groupValue: ref.watch(notificationModeProvider).value,
-      onChanged: (mode) {
-        if (mode != null) {
+      groupValue: selected,
+      onChanged: (picked) {
+        // 이미 고른 것을 다시 누르면 null이 온다. 그때도 다시 들려준다.
+        final mode = picked ?? selected;
+        if (mode == null) return;
+        ref.read(notificationGatewayProvider).preview(mode);
+        if (picked != null) {
           ref.read(settingsStoreProvider).setNotificationMode(mode);
         }
       },
@@ -52,6 +58,7 @@ class _NotificationModePicker extends ConsumerWidget {
           for (final mode in NotificationMode.values)
             RadioListTile(
               value: mode,
+              toggleable: true,
               title: Text(switch (mode) {
                 NotificationMode.sound => '소리',
                 NotificationMode.vibrate => '진동',
