@@ -1,9 +1,8 @@
 name: CI
 
+# 검사는 push 전에 개발용 Mac에서 직접 실행한다. 여기서는 수동으로 시작할 때만 실행한다 (ADR-006)
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
