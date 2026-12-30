@@ -62,6 +62,7 @@ class LatestCheerCard extends ConsumerWidget {
         PhraseText(
           phrase!.text,
           style: theme.textTheme.titleLarge?.copyWith(
+            fontSize: 18,
             fontWeight: FontWeight.w700,
             height: 1.42,
           ),

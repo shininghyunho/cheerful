@@ -72,6 +72,7 @@ class _CheerDetail extends StatelessWidget {
                       phrase.text,
                       textAlign: TextAlign.center,
                       style: textTheme.headlineSmall?.copyWith(
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
                         height: 1.42,
                       ),

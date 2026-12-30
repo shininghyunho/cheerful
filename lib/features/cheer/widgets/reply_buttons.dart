@@ -21,7 +21,6 @@ class ReplyButtons extends StatelessWidget {
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
       children: [
         // 버튼이 생기기 전에 직접 입력한 답장.
         if (reply != null && !replyOptions.contains(reply))
@@ -48,7 +47,10 @@ class ReplyButtons extends StatelessWidget {
         selected: selected,
         child: FilledButton(
           style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
+            // 보이는 높이는 40이고, 누를 수 있는 높이는 위아래 여백을 더해 48이다.
+            minimumSize: const Size.fromHeight(40),
+            tapTargetSize: MaterialTapTargetSize.padded,
+            textStyle: theme.textTheme.labelLarge?.copyWith(fontSize: 13),
             backgroundColor: selected
                 ? colors.primary
                 : Colors.white.withValues(alpha: dark ? 0.14 : 0.75),

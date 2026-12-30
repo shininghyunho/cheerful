@@ -59,7 +59,7 @@ class HomeScreen extends ConsumerWidget {
                     const NotificationOffBanner(),
                     Text(
                       greeting,
-                      style: Theme.of(context).textTheme.headlineMedium
+                      style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.w800, height: 1.32),
                     ),
                     const SizedBox(height: 16),
