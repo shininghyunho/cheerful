@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/settings/settings_store.dart';
+import '../features/update/update_controller.dart';
+import '../features/update/update_view.dart';
 import '../notifications/cheer_scheduler.dart';
 import '../notifications/notification_gateway.dart';
 import 'router.dart';
@@ -17,6 +19,7 @@ class CheerfulApp extends ConsumerStatefulWidget {
 
 class _CheerfulAppState extends ConsumerState<CheerfulApp> {
   late final AppLifecycleListener _lifecycle;
+  bool _proposingUpdate = false;
 
   @override
   void initState() {
@@ -27,6 +30,8 @@ class _CheerfulAppState extends ConsumerState<CheerfulApp> {
         ref.invalidate(notificationsEnabledProvider);
         ref.read(cheerSchedulerProvider).sync();
       },
+      // onResume은 알림 창을 내렸다 올려도 불리므로, 다른 앱에 있다가 돌아온 때만 센다.
+      onRestart: _proposeUpdate,
     );
     unawaited(_start());
   }
@@ -37,7 +42,29 @@ class _CheerfulAppState extends ConsumerState<CheerfulApp> {
     final cheerId = await gateway.launchCheerId();
     if (!mounted) return;
     if (cheerId != null) _openCheer(cheerId);
+    unawaited(_proposeUpdate());
     await ref.read(cheerSchedulerProvider).sync();
+  }
+
+  /// 새 버전이 있으면 업데이트를 제안한다. 창을 닫으면 미룬 것으로 본다.
+  Future<void> _proposeUpdate() async {
+    if (_proposingUpdate) return;
+    _proposingUpdate = true;
+    try {
+      final updater = ref.read(updateControllerProvider.notifier);
+      final version = await updater.checkOnOpen();
+      if (!mounted || version == null) return;
+      final context = ref
+          .read(routerProvider)
+          .routerDelegate
+          .navigatorKey
+          .currentContext;
+      if (context == null || !context.mounted) return;
+      await showUpdateDialog(context, version);
+      await updater.dismiss(version);
+    } finally {
+      _proposingUpdate = false;
+    }
   }
 
   void _openCheer(int cheerId) =>

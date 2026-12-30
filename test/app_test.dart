@@ -6,6 +6,7 @@ import 'package:cheerful/data/database/app_database.dart';
 import 'package:cheerful/data/database/enums.dart';
 import 'package:cheerful/data/phrases/cheer_phrase.dart';
 import 'package:cheerful/features/cheer/widgets/heart_reaction.dart';
+import 'package:cheerful/features/update/update_controller.dart';
 import 'package:cheerful/notifications/notification_gateway.dart';
 import 'package:drift/drift.dart' show DatabaseConnection, Value;
 import 'package:drift/native.dart';
@@ -19,6 +20,26 @@ import 'fake_notification_gateway.dart';
 
 const firstPhrase = '월급날 저축을 먼저 떼어놓지 않으면, 남는 돈은 거의 생기지 않는다.'; // advice-001
 
+/// 확인 결과를 정해 두고, 화면이 부른 동작을 기록한다.
+class _FakeUpdateController extends UpdateController {
+  String? proposal;
+  final dismissed = <String>[];
+  int opens = 0;
+  int runs = 0;
+
+  @override
+  Future<String?> checkOnOpen() async {
+    opens++;
+    return proposal;
+  }
+
+  @override
+  Future<void> dismiss(String version) async => dismissed.add(version);
+
+  @override
+  Future<void> run() async => runs++;
+}
+
 void main() {
   // 위젯 테스트 안에서는 파일 읽기가 끝나지 않으므로 미리 읽어 둔다.
   final phrases = parsePhrases(
@@ -26,6 +47,7 @@ void main() {
   );
   late AppDatabase db;
   late FakeNotificationGateway gateway;
+  late _FakeUpdateController updater;
 
   setUp(() {
     db = AppDatabase(
@@ -36,6 +58,7 @@ void main() {
       ),
     );
     gateway = FakeNotificationGateway();
+    updater = _FakeUpdateController();
   });
   tearDown(() => db.close());
 
@@ -46,6 +69,8 @@ void main() {
           databaseProvider.overrideWithValue(db),
           phrasesProvider.overrideWith((ref) => phrases),
           notificationGatewayProvider.overrideWithValue(gateway),
+          appVersionProvider.overrideWith((ref) => '1.0.0'),
+          updateControllerProvider.overrideWith(() => updater),
         ],
         child: const CheerfulApp(),
       ),
@@ -55,6 +80,21 @@ void main() {
 
   Future<void> tapText(WidgetTester tester, String text) async {
     await tester.tap(find.text(text));
+    await tester.pumpAndSettle();
+  }
+
+  /// 다른 앱으로 갔다가 돌아온다.
+  Future<void> leaveAndReturn(WidgetTester tester) async {
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
     await tester.pumpAndSettle();
   }
 
@@ -166,17 +206,7 @@ void main() {
     expect(gateway.settingsOpened, 1);
 
     gateway.enabled = true;
-    for (final state in [
-      AppLifecycleState.inactive,
-      AppLifecycleState.hidden,
-      AppLifecycleState.paused,
-      AppLifecycleState.hidden,
-      AppLifecycleState.inactive,
-      AppLifecycleState.resumed,
-    ]) {
-      tester.binding.handleAppLifecycleStateChanged(state);
-    }
-    await tester.pumpAndSettle();
+    await leaveAndReturn(tester);
     expect(find.text('알림이 꺼져 있어요'), findsNothing);
   });
 
@@ -217,6 +247,52 @@ void main() {
       isTrue,
     );
     expect(gateway.scheduled, {for (final c in cheers) c.id: c.scheduledAt});
+  });
+
+  testWidgets('새 버전이 있으면 제안하고, 나중에를 누르면 미룬다', (tester) async {
+    await finishOnboarding();
+    updater.proposal = '1.1.0';
+    await pumpApp(tester);
+    expect(find.textContaining('v1.1.0'), findsOneWidget);
+
+    // 창이 떠 있을 때 돌아와도 창이 겹치지 않는다.
+    await leaveAndReturn(tester);
+    expect(find.text('새 버전이 있어요'), findsOneWidget);
+
+    await tapText(tester, '업데이트');
+    expect(updater.runs, 1);
+    await tapText(tester, '나중에');
+    expect(find.text('새 버전이 있어요'), findsNothing);
+    expect(updater.dismissed, ['1.1.0']);
+  });
+
+  testWidgets('새 버전이 없으면 창이 없고, 설정에서 직접 확인할 수 있다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    expect(find.text('새 버전이 있어요'), findsNothing);
+
+    await tester.tap(find.byTooltip('설정'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('버전 1.0.0'), 200);
+    await tester.ensureVisible(find.text('업데이트'));
+    await tapText(tester, '업데이트');
+    expect(updater.runs, 1);
+  });
+
+  testWidgets('다른 앱에 있다가 돌아온 때만 새 버전을 다시 확인한다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    expect(updater.opens, 1);
+
+    // 알림 창을 내렸다 올린 것은 앱을 연 것으로 세지 않는다.
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(updater.opens, 1);
+
+    await leaveAndReturn(tester);
+    expect(updater.opens, 2);
   });
 
   testWidgets('좋아요와 답장이 저장되고 다시 열었을 때 표시된다', (tester) async {
