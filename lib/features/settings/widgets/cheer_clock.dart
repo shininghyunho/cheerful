@@ -269,6 +269,7 @@ class _Dial extends StatefulWidget {
   static const _ringRadius = 84.0;
   static const _buttonRadius = 118.0;
   static const _buttonSize = 48.0;
+  static const _selectedButtonSize = 54.0;
 
   /// 버튼이 겹치지 않는 가장 작은 각도.
   static const _minGap = 27.0;
@@ -449,7 +450,11 @@ class _DialState extends State<_Dial> {
                   // 끄는 동안 순서가 바뀌어도 같은 버튼이 손가락을 따라가게 한다.
                   key: ValueKey(alarm.id),
                   _Dial._at(angles[alarm.id]!.button, _Dial._buttonRadius),
-                  const Size.square(_Dial._buttonSize),
+                  Size.square(
+                    alarm.id == selected.id
+                        ? _Dial._selectedButtonSize
+                        : _Dial._buttonSize,
+                  ),
                   _AlarmButton(
                     alarm: alarm,
                     selected: alarm.id == selected.id,
@@ -557,15 +562,7 @@ class _AlarmButton extends StatelessWidget {
       child: Opacity(
         opacity: alarm.enabled ? 1 : 0.5,
         child: Material(
-          color: alarm.style.color,
-          shape: CircleBorder(
-            side: BorderSide(
-              width: 4,
-              color: selected
-                  ? Theme.of(context).colorScheme.onSurface
-                  : Colors.white,
-            ),
-          ),
+          type: MaterialType.transparency,
           // 가로와 세로를 따로 받아야 화면 스크롤보다 먼저 끌기로 인식된다.
           child: GestureDetector(
             excludeFromSemantics: true,
@@ -579,7 +576,29 @@ class _AlarmButton extends StatelessWidget {
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: onTap,
-              child: Icon(alarm.style.icon, size: 22, color: Colors.white),
+              // 고른 알림에만 강조색 고리를 두른다. 나머지는 고리 자리를 비워
+              // 작게 보이지만 누를 수 있는 크기는 그대로다.
+              child: Ink(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.transparent,
+                ),
+                child: Ink(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: alarm.style.color,
+                    border: Border.all(width: 3, color: Colors.white),
+                  ),
+                  child: Icon(
+                    alarm.style.icon,
+                    size: selected ? 24 : 18,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
