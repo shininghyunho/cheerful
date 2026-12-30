@@ -775,6 +775,49 @@ void main() {
     expect(shownTime(tester), '오후 4:00');
   });
 
+  testWidgets('시계 안내 문구는 배경의 달과 겹쳐도 읽히도록 카드 안에 있다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester, part: DayPart.evening);
+    await tapText(tester, '설정');
+    expect(
+      find.ancestor(
+        of: find.textContaining('아이콘을 끌어'),
+        matching: find.byType(GlassCard),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('넓은 화면에서도 시계가 카드 가운데에 있다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+    final card = find.ancestor(
+      of: find.text('0시'),
+      matching: find.byType(GlassCard),
+    );
+    expect(
+      tester.getCenter(find.text('0시')).dx,
+      moreOrLessEquals(tester.getCenter(card).dx, epsilon: 1),
+    );
+  });
+
+  for (final (part, buttons) in [
+    (DayPart.morning, Brightness.dark),
+    (DayPart.noon, Brightness.dark),
+    (DayPart.evening, Brightness.light),
+  ]) {
+    testWidgets('${part.name} 배경에서 휴대폰 버튼 영역은 투명하고 버튼이 보인다', (tester) async {
+      await finishOnboarding();
+      await pumpApp(tester, part: part);
+      final style = SystemChrome.latestStyle!;
+      expect(style.systemNavigationBarColor, Colors.transparent);
+      expect(style.systemNavigationBarContrastEnforced, isFalse);
+      expect(style.systemNavigationBarIconBrightness, buttons);
+      expect(style.statusBarIconBrightness, buttons);
+    });
+  }
+
   testWidgets('이미 알림이 있는 시간을 고르면 바꾸지 않고 알려준다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);

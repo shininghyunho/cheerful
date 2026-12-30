@@ -156,33 +156,39 @@ class _CheerClockState extends ConsumerState<CheerClock> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-          child: Text(
-            '아이콘을 끌어 시간을 바꾸고, + 버튼으로 추가하세요.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
         GlassCard(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Center(
-            // 좁은 화면에서는 시계 전체를 줄인다.
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: _Dial(
-                alarms: alarms,
-                selected: selected,
-                drag: drag,
-                onSelect: _select,
-                onDrag: (alarm, angle) => _dragTo(alarms, alarm, angle),
-                onDragEnd: _endDrag,
-                onAdd: alarms.length < maxAlarms
-                    ? () => _add(selected.style)
-                    : null,
+          padding: const EdgeInsets.fromLTRB(0, 14, 0, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Text(
+                  '아이콘을 끌어 시간을 바꾸고, + 버튼으로 추가하세요.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
-            ),
+              // 좁은 화면에서는 시계 전체를 줄인다.
+              Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: _Dial(
+                    alarms: alarms,
+                    selected: selected,
+                    drag: drag,
+                    onSelect: _select,
+                    onDrag: (alarm, angle) => _dragTo(alarms, alarm, angle),
+                    onDragEnd: _endDrag,
+                    onAdd: alarms.length < maxAlarms
+                        ? () => _add(selected.style)
+                        : null,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 10),

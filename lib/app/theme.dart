@@ -32,9 +32,22 @@ ThemeData themeFor(DayPart part) {
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
       scrolledUnderElevation: 0,
-      systemOverlayStyle: colors.brightness == Brightness.dark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
+      systemOverlayStyle: _overlayStyle(colors.brightness),
     ),
   );
+}
+
+/// 휴대폰의 위아래 시스템 영역에도 배경이 보이게 하고, 아이콘은 배경과 반대로
+/// 밝거나 어둡게 한다.
+SystemUiOverlayStyle _overlayStyle(Brightness background) {
+  final dark = background == Brightness.dark;
+  return (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+      .copyWith(
+        systemNavigationBarColor: Colors.transparent,
+        // 켜 두면 Android가 버튼 뒤에 반투명한 색을 깐다.
+        systemNavigationBarContrastEnforced: false,
+        systemNavigationBarIconBrightness: dark
+            ? Brightness.light
+            : Brightness.dark,
+      );
 }
