@@ -3,9 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart';
 
-/// 응원 하나에 처음 반응했을 때 받는 경험치.
-const xpPerCheer = 10;
-
 /// 레벨을 하나 올리는 데 필요한 경험치. 모든 레벨이 같다.
 const xpPerLevel = 100;
 

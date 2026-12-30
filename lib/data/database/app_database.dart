@@ -16,7 +16,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'cheerful'));
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -68,6 +68,18 @@ FROM old_settings ORDER BY enabled DESC, minute_of_day""");
           await m.addColumn(notificationSettings, notificationSettings.phrase);
         }
         await m.addColumn(cheers, cheers.customText);
+      }
+      if (from < 6) {
+        // 응원 ID만 UNIQUE이던 제약은 바꿀 수 없어 테이블을 다시 만든다. 예전
+        // 지급액 10은 답장 점수와 같으므로 답장으로 옮긴다. 그래서 예전 응원은
+        // 좋아요 점수만 더 받을 수 있다.
+        await m.alterTable(
+          TableMigration(
+            xpGrants,
+            newColumns: [xpGrants.kind],
+            columnTransformer: {xpGrants.kind: Constant(XpKind.reply.name)},
+          ),
+        );
       }
     },
     beforeOpen: (details) async {

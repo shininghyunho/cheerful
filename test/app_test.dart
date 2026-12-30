@@ -233,7 +233,7 @@ void main() {
     await tester.tap(find.byTooltip('좋아요'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('좋아요 취소'), findsOneWidget);
-    expect(find.text('경험치 10 / 100'), findsOneWidget);
+    expect(find.text('경험치 5 / 100'), findsOneWidget);
 
     Future<(bool, String?)> saved() async {
       final reaction = await db.select(db.reactions).getSingle();
@@ -245,11 +245,46 @@ void main() {
     expect(await saved(), (true, first));
     await tapVisible(tester, find.text(second));
     expect(await saved(), (true, second));
-    expect(find.text('경험치 10 / 100'), findsOneWidget);
+    expect(find.text('경험치 15 / 100'), findsOneWidget);
 
     // 고른 답장을 다시 누르면 답장만 지워진다.
     await tapVisible(tester, find.text(second));
     expect(await saved(), (true, null));
+  });
+
+  testWidgets('좋아요와 답장으로 경험치를 받으면 알림이 내려왔다가 사라진다', (tester) async {
+    await finishOnboarding();
+    final cheerId = await insertCheer();
+    await pumpApp(tester);
+
+    // pumpAndSettle은 알림이 사라질 때까지 진행하므로 한 단계씩 넘긴다.
+    Future<void> tapAndWait(Finder finder) async {
+      await tester.tap(finder);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tapAndWait(find.byTooltip('좋아요'));
+    expect(find.text('하트를 눌렀어요 · 경험치 +5'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('하트를 눌렀어요 · 경험치 +5'), findsNothing);
+    expect(find.text('경험치 5 / 100'), findsOneWidget);
+
+    // 점수가 오르지 않으면 알림도 없다.
+    await tapAndWait(find.byTooltip('좋아요 취소'));
+    await tapAndWait(find.byTooltip('좋아요'));
+    expect(find.textContaining('경험치 +'), findsNothing);
+    await tester.pumpAndSettle();
+
+    final option = replyOptionsFor(cheerId).first;
+    await tester.ensureVisible(find.text(option));
+    await tester.pumpAndSettle();
+    await tapAndWait(find.text(option));
+    expect(find.text('답장을 보냈어요 · 경험치 +10'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('답장을 보냈어요 · 경험치 +10'), findsNothing);
+    expect(find.text('경험치 15 / 100'), findsOneWidget);
   });
 
   testWidgets('직접 입력했던 답장은 그대로 보이고, 버튼으로 바꿀 수 있다', (tester) async {
@@ -1406,7 +1441,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('경험치 10 / 100'), findsOneWidget);
+    expect(find.text('경험치 5 / 100'), findsOneWidget);
   });
 
   testWidgets('레벨 10과 30이 되면 캐릭터 외형이 바뀐다', (tester) async {
@@ -1420,6 +1455,7 @@ void main() {
           .insert(
             XpGrantsCompanion.insert(
               cheerId: await insertCheer(),
+              kind: XpKind.reply,
               amount: amount,
               grantedAt: DateTime(2026, 12, 1),
             ),
@@ -1458,6 +1494,7 @@ void main() {
             .insert(
               XpGrantsCompanion.insert(
                 cheerId: await insertCheer(),
+                kind: XpKind.reply,
                 amount: xp,
                 grantedAt: DateTime(2026, 12, 1),
               ),

@@ -15,3 +15,13 @@ enum NotificationMode { sound, vibrate, silent }
 ///
 /// [sent]는 예약 시각이 지났다는 뜻이며, 알림이 실제로 표시되었는지는 알 수 없다.
 enum CheerStatus { scheduled, sent }
+
+/// 경험치를 받는 반응. 응원 하나에서 종류마다 한 번씩 [amount]를 받는다.
+enum XpKind {
+  heart(5),
+  reply(10);
+
+  const XpKind(this.amount);
+
+  final int amount;
+}

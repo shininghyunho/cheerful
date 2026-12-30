@@ -14,11 +14,13 @@ Future<int> insertCheer(AppDatabase db) => db
       CheersCompanion.insert(phraseId: 'advice-001', scheduledAt: scheduledAt),
     );
 
-XpGrantsCompanion grant(int cheerId) => XpGrantsCompanion.insert(
-  cheerId: cheerId,
-  amount: 10,
-  grantedAt: scheduledAt,
-);
+XpGrantsCompanion grant(int cheerId, [XpKind kind = XpKind.reply]) =>
+    XpGrantsCompanion.insert(
+      cheerId: cheerId,
+      kind: kind,
+      amount: kind.amount,
+      grantedAt: scheduledAt,
+    );
 
 Matcher failsWith(String message) =>
     throwsA(predicate((e) => e.toString().contains(message), message));
@@ -63,14 +65,15 @@ void main() {
       });
     });
 
-    test('같은 응원에는 경험치를 두 번 지급할 수 없다', () async {
+    test('같은 응원에는 같은 종류의 경험치를 두 번 지급할 수 없다', () async {
       final id = await insertCheer(db);
       await db.into(db.xpGrants).insert(grant(id));
       await expectLater(
         db.into(db.xpGrants).insert(grant(id)),
         failsWith('UNIQUE constraint failed'),
       );
-      expect(await db.select(db.xpGrants).get(), hasLength(1));
+      await db.into(db.xpGrants).insert(grant(id, XpKind.heart));
+      expect(await db.select(db.xpGrants).get(), hasLength(2));
     });
 
     test('없는 응원에는 반응과 경험치를 저장할 수 없다', () async {
@@ -253,6 +256,9 @@ INSERT INTO notification_settings VALUES ('morning', 600, 0), ('afternoon', 600,
             ..execute(
               'CREATE TABLE cheers (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, phrase_id TEXT NOT NULL, scheduled_at INTEGER NOT NULL, status TEXT NOT NULL)',
             )
+            ..execute(
+              'CREATE TABLE xp_grants (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, cheer_id INTEGER NOT NULL UNIQUE REFERENCES cheers (id), amount INTEGER NOT NULL, granted_at INTEGER NOT NULL)',
+            )
             ..execute('PRAGMA user_version = 3'),
         ),
       );
@@ -275,6 +281,9 @@ INSERT INTO notification_settings VALUES ('morning', 600, 0), ('afternoon', 600,
               "INSERT INTO notification_settings VALUES (1, 600, 'quote', 1)",
             )
             ..execute("INSERT INTO cheers VALUES (7, 'quote-001', 0, 'sent')")
+            ..execute(
+              'CREATE TABLE xp_grants (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, cheer_id INTEGER NOT NULL UNIQUE REFERENCES cheers (id), amount INTEGER NOT NULL, granted_at INTEGER NOT NULL)',
+            )
             ..execute('PRAGMA user_version = 4'),
         ),
       );
@@ -283,6 +292,26 @@ INSERT INTO notification_settings VALUES ('morning', 600, 0), ('afternoon', 600,
       expect((alarm.minuteOfDay, alarm.phrase), (600, null));
       final cheer = await db.select(db.cheers).getSingle();
       expect((cheer.phraseId, cheer.customText), ('quote-001', null));
+    });
+
+    test('버전 5까지 지급한 경험치는 남고 답장 점수로 본다', () async {
+      final db = openOld(2, """
+INSERT INTO user_settings VALUES (1, 'quote');
+INSERT INTO cheers VALUES (7, 'quote-001', 'morning', 0, 'sent');
+INSERT INTO xp_grants VALUES (1, 7, 10, 0);
+""");
+      final old = await db.select(db.xpGrants).getSingle();
+      expect((old.cheerId, old.kind, old.amount), (7, XpKind.reply, 10));
+
+      await db.into(db.xpGrants).insert(grant(7, XpKind.heart));
+      await expectLater(
+        db.into(db.xpGrants).insert(grant(7)),
+        failsWith('UNIQUE constraint failed'),
+      );
+      await expectLater(
+        db.into(db.xpGrants).insert(grant(999)),
+        failsWith('FOREIGN KEY constraint failed'),
+      );
     });
 
     test('버전 1이면 온보딩과 앞으로의 예약을 지우고 기록은 남긴다', () async {
