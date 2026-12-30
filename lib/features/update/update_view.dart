@@ -43,18 +43,29 @@ class UpdateTile extends ConsumerWidget {
     return ListTile(
       title: Text('버전 ${ref.watch(appVersionProvider).value ?? ''}'),
       subtitle: status == null ? null : Text(status),
-      trailing: const _UpdateButton(),
+      trailing: _UpdateButton(
+        style: FilledButton.styleFrom(
+          // 보이는 높이는 32이고, 누를 수 있는 높이는 위아래 여백을 더해 48이다.
+          minimumSize: const Size(0, 32),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          textStyle: Theme.of(context).textTheme.labelMedium,
+        ),
+      ),
     );
   }
 }
 
 class _UpdateButton extends ConsumerWidget {
-  const _UpdateButton();
+  const _UpdateButton({this.style});
+
+  final ButtonStyle? style;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(updateControllerProvider);
     return FilledButton.tonal(
+      style: style,
       onPressed: state.busy
           ? null
           : ref.read(updateControllerProvider.notifier).run,

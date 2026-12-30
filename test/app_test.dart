@@ -20,6 +20,7 @@ import 'package:cheerful/features/home/home_screen.dart';
 import 'package:cheerful/features/home/latest_cheer_card.dart';
 import 'package:cheerful/features/settings/settings_store.dart';
 import 'package:cheerful/features/update/update_controller.dart';
+import 'package:cheerful/features/update/update_view.dart';
 import 'package:cheerful/notifications/notification_gateway.dart';
 import 'package:drift/drift.dart' show DatabaseConnection, Value;
 import 'package:drift/native.dart';
@@ -1251,6 +1252,25 @@ void main() {
       tester.getRect(find.byType(LatestCheerCard)).bottom,
       lessThan(tabs.top),
     );
+  });
+
+  testWidgets('설정을 끝까지 내리면 버전 카드가 탭과 떨어져 있다', (tester) async {
+    tester.view
+      ..physicalSize = const Size(360, 780)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+    await tester.drag(find.byType(ListView), const Offset(0, -1000));
+    await tester.pumpAndSettle();
+
+    final card = find.ancestor(
+      of: find.byType(UpdateTile),
+      matching: find.byType(GlassCard),
+    );
+    final tabs = tester.getRect(find.byType(BottomTabs));
+    expect(tabs.top - tester.getRect(card).bottom, 24);
   });
 
   testWidgets('답장한 뒤에도 홈의 경험치와 답장 버튼이 스크롤 없이 보인다', (tester) async {
