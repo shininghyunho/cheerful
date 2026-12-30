@@ -1,15 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/glass_card.dart';
-import '../../app/router.dart';
 import '../cheer/reaction_store.dart';
 import '../cheer/widgets/heart_reaction.dart';
 import '../cheer/widgets/phrase_text.dart';
+import '../cheer/widgets/reply_buttons.dart';
 import '../history/history_store.dart';
 
-/// 가장 최근에 받은 응원. 좋아요는 바로 누르고, 답장은 상세 화면에서 한다.
+/// 가장 최근에 받은 응원. 좋아요와 답장을 바로 남길 수 있다.
 class LatestCheerCard extends ConsumerWidget {
   const LatestCheerCard({super.key});
 
@@ -35,19 +34,31 @@ class LatestCheerCard extends ConsumerWidget {
       );
     }
     final (:cheer, :phrase, :reaction) = entry;
+    final store = ref.read(reactionStoreProvider);
     final at = cheer.scheduledAt;
     final time = TimeOfDay.fromDateTime(at).format(context);
     final date = MaterialLocalizations.of(context).formatShortMonthDay(at);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          DateUtils.isSameDay(at, DateTime.now()) ? time : '$date $time',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                DateUtils.isSameDay(at, DateTime.now()) ? time : '$date $time',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            LikeButton(
+              // 새 응원으로 바뀌면 이전 응원의 애니메이션을 이어받지 않는다.
+              key: ValueKey(cheer.id),
+              liked: reaction?.liked ?? false,
+              onChanged: (liked) => store.setLiked(cheer.id, liked),
+            ),
+          ],
         ),
-        const SizedBox(height: 10),
         PhraseText(
           phrase!.text,
           style: theme.textTheme.titleLarge?.copyWith(
@@ -56,26 +67,9 @@ class LatestCheerCard extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 14),
-        Row(
-          spacing: 8,
-          children: [
-            Expanded(
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                ),
-                onPressed: () => context.push(AppRoutes.cheer(cheer.id)),
-                child: Text(reaction?.reply == null ? '답장하기' : '답장 보기'),
-              ),
-            ),
-            LikeButton(
-              // 새 응원으로 바뀌면 이전 응원의 애니메이션을 이어받지 않는다.
-              key: ValueKey(cheer.id),
-              liked: reaction?.liked ?? false,
-              onChanged: (liked) =>
-                  ref.read(reactionStoreProvider).setLiked(cheer.id, liked),
-            ),
-          ],
+        ReplyButtons(
+          reply: reaction?.reply,
+          onChanged: (reply) => store.setReply(cheer.id, reply),
         ),
       ],
     );

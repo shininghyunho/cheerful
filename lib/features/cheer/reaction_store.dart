@@ -4,9 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/database/app_database.dart';
 import '../character/character_store.dart';
 
-/// 답장의 최대 글자 수.
-const maxReplyLength = 50;
-
 /// 받은 응원에 대한 좋아요와 답장을 저장하고, 첫 반응에 경험치를 지급한다.
 class ReactionStore {
   ReactionStore({required this._db});
