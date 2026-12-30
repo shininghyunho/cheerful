@@ -305,6 +305,22 @@ void main() {
     expect(input, findsOneWidget);
   });
 
+  testWidgets('답장을 쓰다가 답장 버튼이나 하트를 누르면 키보드가 닫힌다', (tester) async {
+    await finishOnboarding();
+    final id = await insertCheer();
+    await pumpApp(tester);
+    final option = replyOptionsFor(id).first;
+
+    for (final target in [find.text(option), find.byTooltip('좋아요')]) {
+      await tapVisible(tester, find.byType(TextField));
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tapVisible(tester, target);
+      expect(tester.testTextInput.isVisible, isFalse);
+    }
+    final reaction = await db.select(db.reactions).getSingle();
+    expect((reaction.liked, reaction.reply), (true, option));
+  });
+
   testWidgets('키보드가 올라와도 답장 입력 칸이 가려지지 않는다', (tester) async {
     tester.view
       ..physicalSize = const Size(360, 780)

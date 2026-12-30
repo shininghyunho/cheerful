@@ -195,6 +195,8 @@ class _ReplyInputState extends State<_ReplyInput> {
       keyboardType: TextInputType.text,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _send(),
+      // Android에서는 바깥을 눌러도 키보드가 저절로 닫히지 않는다.
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
       style: theme.textTheme.bodyMedium,
       decoration: InputDecoration(
         hintText: '하고 싶은 말을 써보세요',
