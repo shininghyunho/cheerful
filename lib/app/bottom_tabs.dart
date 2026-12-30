@@ -27,7 +27,11 @@ class _BottomTabsState extends State<BottomTabs> {
 
   double _dragged = 0;
 
-  int get _index => _tabs.indexWhere((tab) => tab.$1 == widget.location);
+  /// 탭 아래의 화면(예: 설정의 내 문구)은 그 탭으로 본다.
+  int get _index => _tabs.indexWhere(
+    (tab) =>
+        tab.$1 == widget.location || widget.location.startsWith('${tab.$1}/'),
+  );
 
   void _endSwipe(DragEndDetails _) {
     if (_dragged.abs() < _swipeDistance) return;
@@ -82,7 +86,7 @@ class _BottomTabsState extends State<BottomTabs> {
 
   Widget _tab((String, String, IconData, IconData) tab) {
     final (route, label, icon, selectedIcon) = tab;
-    final selected = widget.location == route;
+    final selected = _tabs[_index].$1 == route;
     final color = Theme.of(context).colorScheme.onSurface;
     return MergeSemantics(
       child: Semantics(

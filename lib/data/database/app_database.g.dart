@@ -278,8 +278,23 @@ class $NotificationSettingsTable extends NotificationSettings
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _phraseMeta = const VerificationMeta('phrase');
   @override
-  List<GeneratedColumn> get $columns => [id, minuteOfDay, style, enabled];
+  late final GeneratedColumn<String> phrase = GeneratedColumn<String>(
+    'phrase',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    minuteOfDay,
+    style,
+    enabled,
+    phrase,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -312,6 +327,12 @@ class $NotificationSettingsTable extends NotificationSettings
         enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
       );
     }
+    if (data.containsKey('phrase')) {
+      context.handle(
+        _phraseMeta,
+        phrase.isAcceptableOrUnknown(data['phrase']!, _phraseMeta),
+      );
+    }
     return context;
   }
 
@@ -339,6 +360,10 @@ class $NotificationSettingsTable extends NotificationSettings
         DriftSqlType.bool,
         data['${effectivePrefix}enabled'],
       )!,
+      phrase: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}phrase'],
+      ),
     );
   }
 
@@ -359,11 +384,15 @@ class NotificationSetting extends DataClass
   final int minuteOfDay;
   final CheerStyle style;
   final bool enabled;
+
+  /// 사용자가 직접 쓴 문구. 있으면 [style] 대신 이 문구를 보낸다.
+  final String? phrase;
   const NotificationSetting({
     required this.id,
     required this.minuteOfDay,
     required this.style,
     required this.enabled,
+    this.phrase,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -376,6 +405,9 @@ class NotificationSetting extends DataClass
       );
     }
     map['enabled'] = Variable<bool>(enabled);
+    if (!nullToAbsent || phrase != null) {
+      map['phrase'] = Variable<String>(phrase);
+    }
     return map;
   }
 
@@ -385,6 +417,9 @@ class NotificationSetting extends DataClass
       minuteOfDay: Value(minuteOfDay),
       style: Value(style),
       enabled: Value(enabled),
+      phrase: phrase == null && nullToAbsent
+          ? const Value.absent()
+          : Value(phrase),
     );
   }
 
@@ -400,6 +435,7 @@ class NotificationSetting extends DataClass
         serializer.fromJson<String>(json['style']),
       ),
       enabled: serializer.fromJson<bool>(json['enabled']),
+      phrase: serializer.fromJson<String?>(json['phrase']),
     );
   }
   @override
@@ -412,6 +448,7 @@ class NotificationSetting extends DataClass
         $NotificationSettingsTable.$converterstyle.toJson(style),
       ),
       'enabled': serializer.toJson<bool>(enabled),
+      'phrase': serializer.toJson<String?>(phrase),
     };
   }
 
@@ -420,11 +457,13 @@ class NotificationSetting extends DataClass
     int? minuteOfDay,
     CheerStyle? style,
     bool? enabled,
+    Value<String?> phrase = const Value.absent(),
   }) => NotificationSetting(
     id: id ?? this.id,
     minuteOfDay: minuteOfDay ?? this.minuteOfDay,
     style: style ?? this.style,
     enabled: enabled ?? this.enabled,
+    phrase: phrase.present ? phrase.value : this.phrase,
   );
   NotificationSetting copyWithCompanion(NotificationSettingsCompanion data) {
     return NotificationSetting(
@@ -434,6 +473,7 @@ class NotificationSetting extends DataClass
           : this.minuteOfDay,
       style: data.style.present ? data.style.value : this.style,
       enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      phrase: data.phrase.present ? data.phrase.value : this.phrase,
     );
   }
 
@@ -443,13 +483,14 @@ class NotificationSetting extends DataClass
           ..write('id: $id, ')
           ..write('minuteOfDay: $minuteOfDay, ')
           ..write('style: $style, ')
-          ..write('enabled: $enabled')
+          ..write('enabled: $enabled, ')
+          ..write('phrase: $phrase')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, minuteOfDay, style, enabled);
+  int get hashCode => Object.hash(id, minuteOfDay, style, enabled, phrase);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -457,7 +498,8 @@ class NotificationSetting extends DataClass
           other.id == this.id &&
           other.minuteOfDay == this.minuteOfDay &&
           other.style == this.style &&
-          other.enabled == this.enabled);
+          other.enabled == this.enabled &&
+          other.phrase == this.phrase);
 }
 
 class NotificationSettingsCompanion
@@ -466,17 +508,20 @@ class NotificationSettingsCompanion
   final Value<int> minuteOfDay;
   final Value<CheerStyle> style;
   final Value<bool> enabled;
+  final Value<String?> phrase;
   const NotificationSettingsCompanion({
     this.id = const Value.absent(),
     this.minuteOfDay = const Value.absent(),
     this.style = const Value.absent(),
     this.enabled = const Value.absent(),
+    this.phrase = const Value.absent(),
   });
   NotificationSettingsCompanion.insert({
     this.id = const Value.absent(),
     required int minuteOfDay,
     required CheerStyle style,
     this.enabled = const Value.absent(),
+    this.phrase = const Value.absent(),
   }) : minuteOfDay = Value(minuteOfDay),
        style = Value(style);
   static Insertable<NotificationSetting> custom({
@@ -484,12 +529,14 @@ class NotificationSettingsCompanion
     Expression<int>? minuteOfDay,
     Expression<String>? style,
     Expression<bool>? enabled,
+    Expression<String>? phrase,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (minuteOfDay != null) 'minute_of_day': minuteOfDay,
       if (style != null) 'style': style,
       if (enabled != null) 'enabled': enabled,
+      if (phrase != null) 'phrase': phrase,
     });
   }
 
@@ -498,12 +545,14 @@ class NotificationSettingsCompanion
     Value<int>? minuteOfDay,
     Value<CheerStyle>? style,
     Value<bool>? enabled,
+    Value<String?>? phrase,
   }) {
     return NotificationSettingsCompanion(
       id: id ?? this.id,
       minuteOfDay: minuteOfDay ?? this.minuteOfDay,
       style: style ?? this.style,
       enabled: enabled ?? this.enabled,
+      phrase: phrase ?? this.phrase,
     );
   }
 
@@ -524,6 +573,9 @@ class NotificationSettingsCompanion
     if (enabled.present) {
       map['enabled'] = Variable<bool>(enabled.value);
     }
+    if (phrase.present) {
+      map['phrase'] = Variable<String>(phrase.value);
+    }
     return map;
   }
 
@@ -533,7 +585,8 @@ class NotificationSettingsCompanion
           ..write('id: $id, ')
           ..write('minuteOfDay: $minuteOfDay, ')
           ..write('style: $style, ')
-          ..write('enabled: $enabled')
+          ..write('enabled: $enabled, ')
+          ..write('phrase: $phrase')
           ..write(')'))
         .toString();
   }
@@ -568,6 +621,17 @@ class $CheersTable extends Cheers with TableInfo<$CheersTable, Cheer> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _customTextMeta = const VerificationMeta(
+    'customText',
+  );
+  @override
+  late final GeneratedColumn<String> customText = GeneratedColumn<String>(
+    'custom_text',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _scheduledAtMeta = const VerificationMeta(
     'scheduledAt',
   );
@@ -590,7 +654,13 @@ class $CheersTable extends Cheers with TableInfo<$CheersTable, Cheer> {
         defaultValue: Constant(CheerStatus.scheduled.name),
       ).withConverter<CheerStatus>($CheersTable.$converterstatus);
   @override
-  List<GeneratedColumn> get $columns => [id, phraseId, scheduledAt, status];
+  List<GeneratedColumn> get $columns => [
+    id,
+    phraseId,
+    customText,
+    scheduledAt,
+    status,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -613,6 +683,12 @@ class $CheersTable extends Cheers with TableInfo<$CheersTable, Cheer> {
       );
     } else if (isInserting) {
       context.missing(_phraseIdMeta);
+    }
+    if (data.containsKey('custom_text')) {
+      context.handle(
+        _customTextMeta,
+        customText.isAcceptableOrUnknown(data['custom_text']!, _customTextMeta),
+      );
     }
     if (data.containsKey('scheduled_at')) {
       context.handle(
@@ -642,6 +718,10 @@ class $CheersTable extends Cheers with TableInfo<$CheersTable, Cheer> {
         DriftSqlType.string,
         data['${effectivePrefix}phrase_id'],
       )!,
+      customText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}custom_text'],
+      ),
       scheduledAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}scheduled_at'],
@@ -667,13 +747,17 @@ class $CheersTable extends Cheers with TableInfo<$CheersTable, Cheer> {
 class Cheer extends DataClass implements Insertable<Cheer> {
   final int id;
 
-  /// 문구 JSON의 `id`.
+  /// 문구 JSON의 `id`. 직접 쓴 문구는 `custom`.
   final String phraseId;
+
+  /// 직접 쓴 문구. 문구를 고치거나 지워도 받은 응원이 남도록 복사해 둔다.
+  final String? customText;
   final DateTime scheduledAt;
   final CheerStatus status;
   const Cheer({
     required this.id,
     required this.phraseId,
+    this.customText,
     required this.scheduledAt,
     required this.status,
   });
@@ -682,6 +766,9 @@ class Cheer extends DataClass implements Insertable<Cheer> {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['phrase_id'] = Variable<String>(phraseId);
+    if (!nullToAbsent || customText != null) {
+      map['custom_text'] = Variable<String>(customText);
+    }
     map['scheduled_at'] = Variable<DateTime>(scheduledAt);
     {
       map['status'] = Variable<String>(
@@ -695,6 +782,9 @@ class Cheer extends DataClass implements Insertable<Cheer> {
     return CheersCompanion(
       id: Value(id),
       phraseId: Value(phraseId),
+      customText: customText == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customText),
       scheduledAt: Value(scheduledAt),
       status: Value(status),
     );
@@ -708,6 +798,7 @@ class Cheer extends DataClass implements Insertable<Cheer> {
     return Cheer(
       id: serializer.fromJson<int>(json['id']),
       phraseId: serializer.fromJson<String>(json['phraseId']),
+      customText: serializer.fromJson<String?>(json['customText']),
       scheduledAt: serializer.fromJson<DateTime>(json['scheduledAt']),
       status: $CheersTable.$converterstatus.fromJson(
         serializer.fromJson<String>(json['status']),
@@ -720,6 +811,7 @@ class Cheer extends DataClass implements Insertable<Cheer> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'phraseId': serializer.toJson<String>(phraseId),
+      'customText': serializer.toJson<String?>(customText),
       'scheduledAt': serializer.toJson<DateTime>(scheduledAt),
       'status': serializer.toJson<String>(
         $CheersTable.$converterstatus.toJson(status),
@@ -730,11 +822,13 @@ class Cheer extends DataClass implements Insertable<Cheer> {
   Cheer copyWith({
     int? id,
     String? phraseId,
+    Value<String?> customText = const Value.absent(),
     DateTime? scheduledAt,
     CheerStatus? status,
   }) => Cheer(
     id: id ?? this.id,
     phraseId: phraseId ?? this.phraseId,
+    customText: customText.present ? customText.value : this.customText,
     scheduledAt: scheduledAt ?? this.scheduledAt,
     status: status ?? this.status,
   );
@@ -742,6 +836,9 @@ class Cheer extends DataClass implements Insertable<Cheer> {
     return Cheer(
       id: data.id.present ? data.id.value : this.id,
       phraseId: data.phraseId.present ? data.phraseId.value : this.phraseId,
+      customText: data.customText.present
+          ? data.customText.value
+          : this.customText,
       scheduledAt: data.scheduledAt.present
           ? data.scheduledAt.value
           : this.scheduledAt,
@@ -754,6 +851,7 @@ class Cheer extends DataClass implements Insertable<Cheer> {
     return (StringBuffer('Cheer(')
           ..write('id: $id, ')
           ..write('phraseId: $phraseId, ')
+          ..write('customText: $customText, ')
           ..write('scheduledAt: $scheduledAt, ')
           ..write('status: $status')
           ..write(')'))
@@ -761,13 +859,15 @@ class Cheer extends DataClass implements Insertable<Cheer> {
   }
 
   @override
-  int get hashCode => Object.hash(id, phraseId, scheduledAt, status);
+  int get hashCode =>
+      Object.hash(id, phraseId, customText, scheduledAt, status);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Cheer &&
           other.id == this.id &&
           other.phraseId == this.phraseId &&
+          other.customText == this.customText &&
           other.scheduledAt == this.scheduledAt &&
           other.status == this.status);
 }
@@ -775,17 +875,20 @@ class Cheer extends DataClass implements Insertable<Cheer> {
 class CheersCompanion extends UpdateCompanion<Cheer> {
   final Value<int> id;
   final Value<String> phraseId;
+  final Value<String?> customText;
   final Value<DateTime> scheduledAt;
   final Value<CheerStatus> status;
   const CheersCompanion({
     this.id = const Value.absent(),
     this.phraseId = const Value.absent(),
+    this.customText = const Value.absent(),
     this.scheduledAt = const Value.absent(),
     this.status = const Value.absent(),
   });
   CheersCompanion.insert({
     this.id = const Value.absent(),
     required String phraseId,
+    this.customText = const Value.absent(),
     required DateTime scheduledAt,
     this.status = const Value.absent(),
   }) : phraseId = Value(phraseId),
@@ -793,12 +896,14 @@ class CheersCompanion extends UpdateCompanion<Cheer> {
   static Insertable<Cheer> custom({
     Expression<int>? id,
     Expression<String>? phraseId,
+    Expression<String>? customText,
     Expression<DateTime>? scheduledAt,
     Expression<String>? status,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (phraseId != null) 'phrase_id': phraseId,
+      if (customText != null) 'custom_text': customText,
       if (scheduledAt != null) 'scheduled_at': scheduledAt,
       if (status != null) 'status': status,
     });
@@ -807,12 +912,14 @@ class CheersCompanion extends UpdateCompanion<Cheer> {
   CheersCompanion copyWith({
     Value<int>? id,
     Value<String>? phraseId,
+    Value<String?>? customText,
     Value<DateTime>? scheduledAt,
     Value<CheerStatus>? status,
   }) {
     return CheersCompanion(
       id: id ?? this.id,
       phraseId: phraseId ?? this.phraseId,
+      customText: customText ?? this.customText,
       scheduledAt: scheduledAt ?? this.scheduledAt,
       status: status ?? this.status,
     );
@@ -826,6 +933,9 @@ class CheersCompanion extends UpdateCompanion<Cheer> {
     }
     if (phraseId.present) {
       map['phrase_id'] = Variable<String>(phraseId.value);
+    }
+    if (customText.present) {
+      map['custom_text'] = Variable<String>(customText.value);
     }
     if (scheduledAt.present) {
       map['scheduled_at'] = Variable<DateTime>(scheduledAt.value);
@@ -843,6 +953,7 @@ class CheersCompanion extends UpdateCompanion<Cheer> {
     return (StringBuffer('CheersCompanion(')
           ..write('id: $id, ')
           ..write('phraseId: $phraseId, ')
+          ..write('customText: $customText, ')
           ..write('scheduledAt: $scheduledAt, ')
           ..write('status: $status')
           ..write(')'))
@@ -1582,6 +1693,7 @@ typedef $$NotificationSettingsTableCreateCompanionBuilder =
       required int minuteOfDay,
       required CheerStyle style,
       Value<bool> enabled,
+      Value<String?> phrase,
     });
 typedef $$NotificationSettingsTableUpdateCompanionBuilder =
     NotificationSettingsCompanion Function({
@@ -1589,6 +1701,7 @@ typedef $$NotificationSettingsTableUpdateCompanionBuilder =
       Value<int> minuteOfDay,
       Value<CheerStyle> style,
       Value<bool> enabled,
+      Value<String?> phrase,
     });
 
 class $$NotificationSettingsTableFilterComposer
@@ -1618,6 +1731,11 @@ class $$NotificationSettingsTableFilterComposer
 
   ColumnFilters<bool> get enabled => $composableBuilder(
     column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get phrase => $composableBuilder(
+    column: $table.phrase,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1650,6 +1768,11 @@ class $$NotificationSettingsTableOrderingComposer
     column: $table.enabled,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get phrase => $composableBuilder(
+    column: $table.phrase,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$NotificationSettingsTableAnnotationComposer
@@ -1674,6 +1797,9 @@ class $$NotificationSettingsTableAnnotationComposer
 
   GeneratedColumn<bool> get enabled =>
       $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<String> get phrase =>
+      $composableBuilder(column: $table.phrase, builder: (column) => column);
 }
 
 class $$NotificationSettingsTableTableManager
@@ -1723,11 +1849,13 @@ class $$NotificationSettingsTableTableManager
                 Value<int> minuteOfDay = const Value.absent(),
                 Value<CheerStyle> style = const Value.absent(),
                 Value<bool> enabled = const Value.absent(),
+                Value<String?> phrase = const Value.absent(),
               }) => NotificationSettingsCompanion(
                 id: id,
                 minuteOfDay: minuteOfDay,
                 style: style,
                 enabled: enabled,
+                phrase: phrase,
               ),
           createCompanionCallback:
               ({
@@ -1735,11 +1863,13 @@ class $$NotificationSettingsTableTableManager
                 required int minuteOfDay,
                 required CheerStyle style,
                 Value<bool> enabled = const Value.absent(),
+                Value<String?> phrase = const Value.absent(),
               }) => NotificationSettingsCompanion.insert(
                 id: id,
                 minuteOfDay: minuteOfDay,
                 style: style,
                 enabled: enabled,
+                phrase: phrase,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -1784,12 +1914,14 @@ typedef $$NotificationSettingsTableProcessedTableManager =
 typedef $$CheersTableCreateCompanionBuilder = CheersCompanion Function({
   Value<int> id,
   required String phraseId,
+  Value<String?> customText,
   required DateTime scheduledAt,
   Value<CheerStatus> status,
 });
 typedef $$CheersTableUpdateCompanionBuilder = CheersCompanion Function({
   Value<int> id,
   Value<String> phraseId,
+  Value<String?> customText,
   Value<DateTime> scheduledAt,
   Value<CheerStatus> status,
 });
@@ -1852,6 +1984,11 @@ class $$CheersTableFilterComposer
 
   ColumnFilters<String> get phraseId => $composableBuilder(
     column: $table.phraseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customText => $composableBuilder(
+    column: $table.customText,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1936,6 +2073,11 @@ class $$CheersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get customText => $composableBuilder(
+    column: $table.customText,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get scheduledAt => $composableBuilder(
     column: $table.scheduledAt,
     builder: (column) => ColumnOrderings(column),
@@ -1961,6 +2103,11 @@ class $$CheersTableAnnotationComposer
 
   GeneratedColumn<String> get phraseId =>
       $composableBuilder(column: $table.phraseId, builder: (column) => column);
+
+  GeneratedColumn<String> get customText => $composableBuilder(
+    column: $table.customText,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get scheduledAt => $composableBuilder(
     column: $table.scheduledAt,
@@ -2051,11 +2198,13 @@ class $$CheersTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> phraseId = const Value.absent(),
+                Value<String?> customText = const Value.absent(),
                 Value<DateTime> scheduledAt = const Value.absent(),
                 Value<CheerStatus> status = const Value.absent(),
               }) => CheersCompanion(
                 id: id,
                 phraseId: phraseId,
+                customText: customText,
                 scheduledAt: scheduledAt,
                 status: status,
               ),
@@ -2063,11 +2212,13 @@ class $$CheersTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 required String phraseId,
+                Value<String?> customText = const Value.absent(),
                 required DateTime scheduledAt,
                 Value<CheerStatus> status = const Value.absent(),
               }) => CheersCompanion.insert(
                 id: id,
                 phraseId: phraseId,
+                customText: customText,
                 scheduledAt: scheduledAt,
                 status: status,
               ),

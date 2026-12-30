@@ -9,12 +9,54 @@ import '../../../app/glass_card.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/enums.dart';
 import '../../../notifications/cheer_scheduler.dart';
+import '../../cheer/widgets/phrase_text.dart';
+import '../phrase_sheet.dart';
 import '../settings_store.dart';
 import 'style_picker.dart';
 
 /// 끌고 있는 알림. [angle]은 손가락을 따라가는 버튼의 각도이고, 손을 떼면 null이
 /// 된다. [minute]은 손을 뗐을 때 저장할 시간이다.
 typedef _Drag = ({int id, double? angle, int minute});
+
+/// 알림을 지우고 되돌릴 수 있는 안내를 띄운다.
+Future<void> deleteAlarm(
+  BuildContext context,
+  SettingsStore store, // 다른 화면으로 옮긴 뒤에도 되돌릴 수 있다.
+  NotificationSetting alarm, {
+  VoidCallback? onRestored,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final time = _timeOf(alarm).format(context);
+  if (!await store.delete(alarm.id)) return;
+  // 삭제 안내가 쌓이지 않도록 마지막 것만 남긴다.
+  messenger.removeCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        '$time 알림을 삭제했어요',
+        style: const TextStyle(color: Colors.white),
+      ),
+      behavior: SnackBarBehavior.floating,
+      shape: const StadiumBorder(),
+      backgroundColor: const Color(0xFF2B1A14),
+      persist: false,
+      action: SnackBarAction(
+        label: '되돌리기',
+        textColor: const Color(0xFFFFD9A0),
+        onPressed: () async {
+          if (await store.restore(alarm)) onRestored?.call();
+        },
+      ),
+    ),
+  );
+}
+
+/// 시계에 그리는 알림의 이름, 아이콘, 색. 직접 쓴 문구는 스타일 대신 '내 문구'다.
+extension on NotificationSetting {
+  String get label => phrase == null ? style.label : '내 문구';
+  IconData get icon => phrase == null ? style.icon : Icons.edit_outlined;
+  Color get color => phrase == null ? style.color : const Color(0xFF0F6E78);
+}
 
 /// 24시간 시계에서 알림을 고르고, 추가하고, 바꾸고, 지운다. 바꾸면 바로 저장된다.
 class CheerClock extends ConsumerStatefulWidget {
@@ -102,33 +144,14 @@ class _CheerClockState extends ConsumerState<CheerClock> {
     }
   }
 
-  Future<void> _delete(NotificationSetting alarm) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final store = _store; // 다른 화면으로 옮긴 뒤에도 되돌릴 수 있다.
-    final time = _timeOf(alarm).format(context);
-    if (!await store.delete(alarm.id)) return;
-    // 삭제 안내가 쌓이지 않도록 마지막 것만 남긴다.
-    messenger.removeCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          '$time 알림을 삭제했어요',
-          style: const TextStyle(color: Colors.white),
-        ),
-        behavior: SnackBarBehavior.floating,
-        shape: const StadiumBorder(),
-        backgroundColor: const Color(0xFF2B1A14),
-        persist: false,
-        action: SnackBarAction(
-          label: '되돌리기',
-          textColor: const Color(0xFFFFD9A0),
-          onPressed: () async {
-            if (await store.restore(alarm) && mounted) _select(alarm.id);
-          },
-        ),
-      ),
-    );
-  }
+  Future<void> _delete(NotificationSetting alarm) => deleteAlarm(
+    context,
+    _store,
+    alarm,
+    onRestored: () {
+      if (mounted) _select(alarm.id);
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -202,6 +225,7 @@ class _CheerClockState extends ConsumerState<CheerClock> {
             onEnabled: (enabled) => _store.setEnabled(selected.id, enabled),
             onDelete: alarms.length > 1 ? () => _delete(selected) : null,
             onStyle: (style) => _store.setStyle(selected.id, style),
+            onEditPhrase: () => showPhraseSheet(context, selected),
           ),
         ),
       ],
@@ -370,7 +394,7 @@ class _DialState extends State<_Dial> {
                 (
                   from: _Dial._at(angles[alarm.id]!.time, _Dial._ringRadius),
                   to: _Dial._at(angles[alarm.id]!.button, _Dial._buttonRadius),
-                  color: alarm.style.color,
+                  color: alarm.color,
                 ),
             ],
             tickColor: colors.onSurfaceVariant,
@@ -558,7 +582,7 @@ class _AlarmButton extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '$time ${alarm.style.label} 알림${alarm.enabled ? '' : ', 꺼짐'}',
+      label: '$time ${alarm.label} 알림${alarm.enabled ? '' : ', 꺼짐'}',
       child: Opacity(
         opacity: alarm.enabled ? 1 : 0.5,
         child: Material(
@@ -589,11 +613,11 @@ class _AlarmButton extends StatelessWidget {
                 child: Ink(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: alarm.style.color,
+                    color: alarm.color,
                     border: Border.all(width: 3, color: Colors.white),
                   ),
                   child: Icon(
-                    alarm.style.icon,
+                    alarm.icon,
                     size: selected ? 24 : 18,
                     color: Colors.white,
                   ),
@@ -617,6 +641,7 @@ class _AlarmEditor extends StatelessWidget {
     required this.onEnabled,
     required this.onDelete,
     required this.onStyle,
+    required this.onEditPhrase,
   });
 
   final NotificationSetting alarm;
@@ -626,6 +651,7 @@ class _AlarmEditor extends StatelessWidget {
   final ValueChanged<bool> onEnabled;
   final VoidCallback? onDelete;
   final ValueChanged<CheerStyle> onStyle;
+  final VoidCallback onEditPhrase;
 
   @override
   Widget build(BuildContext context) {
@@ -700,24 +726,44 @@ class _AlarmEditor extends StatelessWidget {
           Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
         ] else
           Row(children: [...time, const SizedBox(width: 6), ...actions]),
-        for (final row in [
-          styles.sublist(0, 2),
-          styles.sublist(2, 4),
-          styles.sublist(4),
-        ])
-          Row(
-            spacing: 6,
-            children: [
-              for (final style in row)
-                Expanded(
-                  child: _StyleButton(
-                    style: style,
-                    selected: style == alarm.style,
-                    onTap: () => onStyle(style),
-                  ),
-                ),
-            ],
+        if (alarm.phrase case final phrase?) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: PhraseText(
+              phrase,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium,
+            ),
           ),
+          TextButton.icon(
+            onPressed: onEditPhrase,
+            style: TextButton.styleFrom(
+              minimumSize: const Size.fromHeight(44),
+              backgroundColor: _fillColor(context),
+              foregroundColor: theme.colorScheme.onSurface,
+            ),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('문구 수정'),
+          ),
+        ] else
+          for (final row in [
+            styles.sublist(0, 2),
+            styles.sublist(2, 4),
+            styles.sublist(4),
+          ])
+            Row(
+              spacing: 6,
+              children: [
+                for (final style in row)
+                  Expanded(
+                    child: _StyleButton(
+                      style: style,
+                      selected: style == alarm.style,
+                      onTap: () => onStyle(style),
+                    ),
+                  ),
+              ],
+            ),
       ],
     );
   }

@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/glass_card.dart';
+import '../../app/router.dart';
 import '../../app/scene_scaffold.dart';
 import '../../data/database/enums.dart';
 import '../update/update_view.dart';
@@ -25,6 +27,8 @@ class SettingsScreen extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: 16),
             child: CheerClock(),
           ),
+          const _SectionTitle('내 문구'),
+          const _Section(child: _PhrasesTile()),
           const _SectionTitle('알림 방식'),
           const _Section(child: _NotificationModePicker()),
           const _SectionTitle('앱 정보'),
@@ -32,6 +36,26 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 24), // 끝까지 내려도 아래쪽 탭과 붙지 않게 한다.
         ],
       ),
+    );
+  }
+}
+
+/// 내 문구 목록을 여는 칸.
+class _PhrasesTile extends ConsumerWidget {
+  const _PhrasesTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final alarms = ref.watch(notificationSettingsProvider).value ?? const [];
+    final count = alarms.where((a) => a.phrase != null).length;
+    return ListTile(
+      title: Text(
+        '내 문구 $count개',
+        style: Theme.of(context).textTheme.titleMedium
+            ?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => context.go(AppRoutes.phrases),
     );
   }
 }

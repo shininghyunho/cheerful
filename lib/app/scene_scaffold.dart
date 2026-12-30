@@ -30,6 +30,25 @@ class SceneScaffold extends ConsumerWidget {
   }
 }
 
+/// [part] 시간대의 하늘색. 위에서 아래 순서.
+List<Color> skyColors(DayPart part) => switch (part) {
+  DayPart.morning => const [
+    Color(0xFFFFE0A3),
+    Color(0xFFFFC4A8),
+    Color(0xFFF7B3B0),
+  ],
+  DayPart.noon => const [
+    Color(0xFF7CC4FB),
+    Color(0xFFB5E0FF),
+    Color(0xFFE2F5FF),
+  ],
+  DayPart.evening => const [
+    Color(0xFF0C1230),
+    Color(0xFF1F2A63),
+    Color(0xFF51437F),
+  ],
+};
+
 /// 하늘, 해나 달, 언덕을 그린다. 좌표는 가로 390, 세로 844 화면이 기준이다.
 class ScenePainter extends CustomPainter {
   ScenePainter(this.part);
@@ -39,22 +58,11 @@ class ScenePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const base = Size(390, 844);
-    final (sky, farHill, nearHill) = switch (part) {
-      DayPart.morning => (
-        const [Color(0xFFFFE0A3), Color(0xFFFFC4A8), Color(0xFFF7B3B0)],
-        const Color(0xFFF8C4AE),
-        const Color(0xFFF2B5A0),
-      ),
-      DayPart.noon => (
-        const [Color(0xFF7CC4FB), Color(0xFFB5E0FF), Color(0xFFE2F5FF)],
-        const Color(0xFFA5DDB0),
-        const Color(0xFF86CD9B),
-      ),
-      DayPart.evening => (
-        const [Color(0xFF0C1230), Color(0xFF1F2A63), Color(0xFF51437F)],
-        const Color(0xFF2A2F6E),
-        const Color(0xFF3B3A80),
-      ),
+    final sky = skyColors(part);
+    final (farHill, nearHill) = switch (part) {
+      DayPart.morning => (const Color(0xFFF8C4AE), const Color(0xFFF2B5A0)),
+      DayPart.noon => (const Color(0xFFA5DDB0), const Color(0xFF86CD9B)),
+      DayPart.evening => (const Color(0xFF2A2F6E), const Color(0xFF3B3A80)),
     };
     canvas.drawRect(
       Offset.zero & size,

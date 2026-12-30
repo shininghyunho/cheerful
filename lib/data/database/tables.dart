@@ -31,6 +31,9 @@ class NotificationSettings extends Table {
   )();
   TextColumn get style => textEnum<CheerStyle>()();
   BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+
+  /// 사용자가 직접 쓴 문구. 있으면 [style] 대신 이 문구를 보낸다.
+  TextColumn get phrase => text().nullable()();
 }
 
 /// 알림으로 예약했거나 받은 응원.
@@ -42,8 +45,11 @@ class NotificationSettings extends Table {
 class Cheers extends Table {
   IntColumn get id => integer().autoIncrement()();
 
-  /// 문구 JSON의 `id`.
+  /// 문구 JSON의 `id`. 직접 쓴 문구는 `custom`.
   TextColumn get phraseId => text()();
+
+  /// 직접 쓴 문구. 문구를 고치거나 지워도 받은 응원이 남도록 복사해 둔다.
+  TextColumn get customText => text().nullable()();
   DateTimeColumn get scheduledAt => dateTime()();
   TextColumn get status => textEnum<CheerStatus>().withDefault(
     Constant(CheerStatus.scheduled.name),

@@ -6,6 +6,7 @@ import '../../app/scene_scaffold.dart';
 import '../../data/database/app_database.dart';
 import '../../data/phrases/cheer_phrase.dart';
 import '../character/character_view.dart';
+import '../history/history_store.dart';
 import 'widgets/phrase_text.dart';
 import 'widgets/reaction_section.dart';
 
@@ -18,7 +19,7 @@ final _receivedPhraseProvider = FutureProvider.autoDispose
         db.cheers,
       )..where((t) => t.id.equals(cheerId))).getSingleOrNull();
       if (cheer == null) return null;
-      return phrases.where((p) => p.id == cheer.phraseId).firstOrNull;
+      return phraseOf(cheer, {for (final p in phrases) p.id: p});
     });
 
 /// 받은 응원을 보고 반응을 남기는 화면. 알림을 누르면 열린다.
