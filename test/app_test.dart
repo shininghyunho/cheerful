@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cheerful/app/app.dart';
+import 'package:cheerful/app/bottom_tabs.dart';
 import 'package:cheerful/app/day_part.dart';
 import 'package:cheerful/app/glass_card.dart';
+import 'package:cheerful/app/router.dart';
 import 'package:cheerful/app/scene_scaffold.dart';
 import 'package:cheerful/data/database/app_database.dart';
 import 'package:cheerful/data/database/enums.dart';
@@ -885,7 +887,7 @@ void main() {
     final tabs = tester.getRect(
       find.ancestor(of: find.text('홈'), matching: find.byType(GlassCard)),
     );
-    expect(tabs.height, 48);
+    expect((tabs.left, tabs.width, tabs.height), (16, 384 - 32, 64));
     expect(tabs.bottom, 832 - 48 - 12);
 
     Matcher selected(bool value) =>
@@ -896,6 +898,74 @@ void main() {
     await tapText(tester, '기록');
     expect(tester.getSemantics(find.text('홈')), selected(false));
     expect(tester.getSemantics(find.text('기록').last), selected(true));
+  });
+
+  testWidgets('탭을 누르면 선택 표시가 그 탭으로 미끄러져 붙는다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    final marker = find.byKey(const Key('tab-marker'));
+    double markerX() => tester.getCenter(marker).dx;
+    double tabX(String label) => tester
+        .getCenter(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byWidgetPredicate((w) => w is TextButton),
+          ),
+        )
+        .dx;
+    final home = tabX('홈');
+    final settings = tabX('설정');
+    expect(markerX(), moreOrLessEquals(home));
+
+    await tester.tap(find.text('설정'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(markerX(), allOf(greaterThan(home), lessThan(settings)));
+    await tester.pumpAndSettle();
+    expect(markerX(), moreOrLessEquals(settings));
+  });
+
+  testWidgets('탭 막대를 밀면 옆 탭으로 가고, 끝에서는 반대쪽 끝으로 간다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    Future<void> swipe(double dx) async {
+      await tester.drag(find.byType(BottomTabs), Offset(dx, 0));
+      await tester.pumpAndSettle();
+    }
+
+    String location() =>
+        tester.widget<BottomTabs>(find.byType(BottomTabs)).location;
+
+    await swipe(-49);
+    expect(location(), AppRoutes.home);
+    await swipe(-50);
+    expect(location(), AppRoutes.history);
+    await swipe(-50);
+    expect(location(), AppRoutes.settings);
+    await swipe(-50);
+    expect(location(), AppRoutes.home);
+    await swipe(50);
+    expect(location(), AppRoutes.settings);
+  });
+
+  testWidgets('홈의 내용은 탭 뒤로 지나가고, 끝까지 내리면 탭에 가려지지 않는다', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await finishOnboarding();
+    await insertCheer();
+    await pumpApp(tester);
+    final tabs = tester.getRect(find.byType(BottomTabs));
+    final scroll = find.byType(CustomScrollView);
+    expect(tester.getRect(scroll).bottom, 640);
+
+    await tester.drag(scroll, const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byType(LinearProgressIndicator)).bottom,
+      lessThan(tabs.top),
+    );
   });
 
   testWidgets('모든 캐릭터 그림이 앱에 포함되어 있다', (tester) async {
