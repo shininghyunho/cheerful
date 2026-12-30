@@ -59,16 +59,19 @@ class HomeScreen extends ConsumerWidget {
                     const NotificationOffBanner(),
                     Text(
                       greeting,
-                      style: Theme.of(context).textTheme.headlineMedium
+                      style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.w800, height: 1.32),
                     ),
-                    const Spacer(),
-                    const _CharacterOnCard(),
-                    const SizedBox(height: 20),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 6),
+                    const SizedBox(height: 16),
+                    // 저녁 배경의 달과 글자가 겹치지 않게 왼쪽에만 둔다.
+                    const FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: 0.6,
                       child: XpStatus(),
                     ),
+                    const SizedBox(height: 8),
+                    const Spacer(),
+                    const _CharacterOnCard(),
                   ],
                 ),
               ),
@@ -90,20 +93,25 @@ class _CharacterOnCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final level = levelFor(ref.watch(totalXpProvider).value ?? 0);
-    final size = switch (stageFor(level)) {
-      1 => 240.0,
-      2 => 270.0,
-      _ => 300.0,
+    // blank은 그림 위쪽의 투명한 부분이다. 자리를 차지하지 않게 위로 넘긴다.
+    final (size, blank) = switch (stageFor(level)) {
+      1 => (240.0, 70.0),
+      2 => (270.0, 66.0),
+      _ => (300.0, 36.0),
     };
     return Stack(
       alignment: Alignment.topCenter,
+      clipBehavior: Clip.none,
       children: [
         Padding(
-          padding: EdgeInsets.only(top: size - _overlap),
+          padding: EdgeInsets.only(top: size - blank - _overlap),
           child: const LatestCheerCard(),
         ),
         // 카드보다 나중에 그려야 발이 카드 앞에 보인다.
-        IgnorePointer(child: CharacterImage(size: size)),
+        Positioned(
+          top: -blank,
+          child: IgnorePointer(child: CharacterImage(size: size)),
+        ),
       ],
     );
   }
