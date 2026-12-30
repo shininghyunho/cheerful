@@ -671,7 +671,11 @@ class _AlarmEditor extends StatelessWidget {
           Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
         ] else
           Row(children: [...time, const SizedBox(width: 6), ...actions]),
-        for (final row in [styles.sublist(0, 2), styles.sublist(2)])
+        for (final row in [
+          styles.sublist(0, 2),
+          styles.sublist(2, 4),
+          styles.sublist(4),
+        ])
           Row(
             spacing: 6,
             children: [

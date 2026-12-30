@@ -402,6 +402,10 @@ void main() {
     await tapText(tester, '설정');
     expect(shownTime(tester), '오전 8:00');
 
+    await tapVisible(tester, find.text('오늘의 운세'));
+    await waitForSync(tester);
+    await expectScheduled({480: 'fortune', 900: 'advice', 1350: 'advice'});
+
     await tapVisible(tester, find.text('명언'));
     await waitForSync(tester);
     await expectScheduled({480: 'quote', 900: 'advice', 1350: 'advice'});
@@ -1309,6 +1313,6 @@ void main() {
     final raw = await tester.runAsync(
       () => rootBundle.loadString('assets/content/cheers.json'),
     );
-    expect(jsonDecode(raw!) as List, hasLength(600));
+    expect(jsonDecode(raw!) as List, hasLength(750));
   });
 }
