@@ -12,6 +12,10 @@ flutter analyze   # 코드 검사
 flutter test      # 테스트
 ```
 
+## 릴리스
+
+앱이 GitHub 최신 릴리스로 업데이트하므로, 올리기 전에 [지켜야 할 조건](docs/adr/005-GitHub-릴리스로-앱-내-업데이트.md#릴리스할-때-지켜야-할-것)을 확인한다.
+
 ## 폴더 구조
 
 ```
@@ -20,7 +24,7 @@ lib/
   app/          앱 전체 설정 (테마, 화면 이동)
   data/         로컬 DB, 응원 문구
   notifications/ 알림 예약
-  features/     기능별 폴더 (onboarding, home, cheer, history, settings)
+  features/     기능별 폴더 (onboarding, home, cheer, history, settings, update)
 assets/content/ 응원 문구 JSON
 assets/images/  캐릭터와 응원 그림 (SVG, 외부 자료 없이 직접 제작)
 test/           테스트

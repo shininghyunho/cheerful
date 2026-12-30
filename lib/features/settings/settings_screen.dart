@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../update/update_view.dart';
 import 'settings_store.dart';
 import 'widgets/notification_off_banner.dart';
 import 'widgets/notification_tiles.dart';
@@ -23,6 +24,8 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const _SectionTitle('알림'),
           const NotificationTiles(),
+          const _SectionTitle('앱 정보'),
+          const UpdateTile(),
         ],
       ),
     );
