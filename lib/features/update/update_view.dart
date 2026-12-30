@@ -54,7 +54,7 @@ class _UpdateButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(updateControllerProvider);
-    return FilledButton(
+    return FilledButton.tonal(
       onPressed: state.busy
           ? null
           : ref.read(updateControllerProvider.notifier).run,

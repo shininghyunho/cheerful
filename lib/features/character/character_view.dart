@@ -1,12 +1,31 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'character_store.dart';
 
-/// 캐릭터의 외형, 레벨, 경험치를 보여준다.
-class CharacterView extends ConsumerWidget {
-  const CharacterView({super.key});
+/// 지금 레벨에 맞는 캐릭터 그림.
+class CharacterImage extends ConsumerWidget {
+  const CharacterImage({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final xp = ref.watch(totalXpProvider).value;
+    if (xp == null) return SizedBox.square(dimension: size);
+    final level = levelFor(xp);
+    return Image.asset(
+      'assets/images/character/level_$level.png',
+      width: size,
+      height: size,
+      semanticLabel: '레벨 $level 캐릭터',
+    );
+  }
+}
+
+/// 캐릭터의 레벨과 경험치.
+class XpStatus extends ConsumerWidget {
+  const XpStatus({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -22,24 +41,28 @@ class CharacterView extends ConsumerWidget {
     final isMaxLevel = level == levelThresholds.length;
     final start = levelThresholds[level - 1];
     final next = isMaxLevel ? null : levelThresholds[level];
+    final style = Theme.of(context).textTheme.titleSmall;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
       children: [
-        SvgPicture.asset(
-          'assets/images/character/level_$level.svg',
-          width: 180,
-          height: 180,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            Text('레벨 $level', style: style),
+            Text(
+              next == null ? '경험치 $xp · 최고 레벨' : '경험치 $xp / $next',
+              style: style,
+            ),
+          ],
         ),
-        const SizedBox(height: 16),
-        Text('레벨 $level', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: 200,
-          child: LinearProgressIndicator(
-            value: next == null ? 1 : (xp - start) / (next - start),
-          ),
+        LinearProgressIndicator(
+          value: next == null ? 1 : (xp - start) / (next - start),
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(4),
+          backgroundColor: Theme.of(context).colorScheme.onSurface
+              .withValues(alpha: 0.18),
         ),
-        const SizedBox(height: 8),
-        Text(next == null ? '경험치 $xp · 최고 레벨' : '경험치 $xp / $next'),
       ],
     );
   }

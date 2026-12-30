@@ -2,17 +2,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cheerful/app/app.dart';
+import 'package:cheerful/app/day_part.dart';
+import 'package:cheerful/app/scene_scaffold.dart';
 import 'package:cheerful/data/database/app_database.dart';
 import 'package:cheerful/data/database/enums.dart';
 import 'package:cheerful/data/phrases/cheer_phrase.dart';
+import 'package:cheerful/features/character/character_store.dart';
 import 'package:cheerful/features/cheer/widgets/heart_reaction.dart';
+import 'package:cheerful/features/cheer/widgets/phrase_text.dart';
+import 'package:cheerful/features/home/home_screen.dart';
 import 'package:cheerful/features/update/update_controller.dart';
 import 'package:cheerful/notifications/notification_gateway.dart';
 import 'package:drift/drift.dart' show DatabaseConnection, Value;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -62,11 +66,15 @@ void main() {
   });
   tearDown(() => db.close());
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    DayPart part = DayPart.morning,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           databaseProvider.overrideWithValue(db),
+          dayPartProvider.overrideWithValue(part),
           phrasesProvider.overrideWith((ref) => phrases),
           notificationGatewayProvider.overrideWithValue(gateway),
           appVersionProvider.overrideWith((ref) => '1.0.0'),
@@ -98,11 +106,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// 화면에 표시된 SVG 그림의 파일 경로.
+  /// 화면에 표시된 그림의 파일 경로.
   String shownImage(WidgetTester tester) {
-    final picture = tester.widget<SvgPicture>(find.byType(SvgPicture));
-    return (picture.bytesLoader as SvgAssetLoader).assetName;
+    final image = tester.widget<Image>(find.byType(Image));
+    return (image.image as AssetImage).assetName;
   }
+
+  /// 홈이나 상세 화면에 표시된 응원 문구.
+  Finder findPhrase(String text) =>
+      find.byWidgetPredicate((w) => w is PhraseText && w.text == text);
 
   Future<void> finishOnboarding() => db
       .into(db.userSettings)
@@ -118,42 +130,97 @@ void main() {
         ),
       );
 
-  testWidgets('홈에서 기록과 설정 화면으로 이동하고 돌아온다', (tester) async {
+  testWidgets('탭으로 기록과 설정에 가고, 뒤로 가기를 누르면 홈으로 온다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);
-    expect(find.text('응원의 한마디'), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
 
-    for (final title in ['응원 기록', '설정']) {
-      await tester.tap(find.byTooltip(title));
-      await tester.pumpAndSettle();
+    for (final (tab, title) in [('기록', '응원 기록'), ('설정', '응원 스타일')]) {
+      await tapText(tester, tab);
       expect(find.text(title), findsOneWidget);
+      expect(find.byType(HomeScreen), findsNothing);
 
-      await tester.tap(find.byType(BackButton));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('응원의 한마디'), findsOneWidget);
+      expect(find.byType(HomeScreen), findsOneWidget);
     }
+  });
+
+  for (final (part, brightness, greeting) in [
+    (DayPart.morning, Brightness.light, '좋은 아침이에요'),
+    (DayPart.noon, Brightness.light, '잘하고 있어요'),
+    (DayPart.evening, Brightness.dark, '고생했어요'),
+  ]) {
+    testWidgets('${part.name} 시간대에 맞는 배경, 글자 밝기, 인사를 보여준다', (tester) async {
+      await finishOnboarding();
+      await pumpApp(tester, part: part);
+      expect(find.textContaining(greeting), findsOneWidget);
+
+      for (final tab in ['홈', '기록', '설정']) {
+        await tapText(tester, tab);
+        final scene = find.byType(SceneScaffold);
+        final painter = tester
+            .widgetList<CustomPaint>(
+              find.descendant(of: scene, matching: find.byType(CustomPaint)),
+            )
+            .map((paint) => paint.painter)
+            .whereType<ScenePainter>()
+            .single;
+        expect(painter.part, part);
+        expect(Theme.of(tester.element(scene)).brightness, brightness);
+      }
+    });
+  }
+
+  testWidgets('홈에서 최근 응원에 좋아요를 누르고 답장하러 갈 수 있다', (tester) async {
+    await finishOnboarding();
+    await insertCheer('advice-002');
+    await db
+        .into(db.cheers)
+        .insert(
+          CheersCompanion.insert(
+            phraseId: 'advice-001',
+            slot: TimeSlot.afternoon,
+            scheduledAt: DateTime(2026, 12, 1, 15),
+          ),
+        );
+    await pumpApp(tester);
+    expect(findPhrase(firstPhrase), findsOneWidget);
+    expect(find.byType(PhraseText), findsOneWidget);
+    expect(find.text('12월 1일 오후 3:00'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('좋아요'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('좋아요 취소'), findsOneWidget);
+    expect(find.text('경험치 10 / 100'), findsOneWidget);
+
+    await tapText(tester, '답장하기');
+    expect(find.text('도착한 응원'), findsOneWidget);
+    expect(findPhrase(firstPhrase), findsOneWidget);
   });
 
   testWidgets('앱이 켜져 있을 때 알림을 누르면 해당 응원이 열린다', (tester) async {
     await finishOnboarding();
     final id = await insertCheer();
     await pumpApp(tester);
-    expect(find.text(firstPhrase), findsNothing);
+    expect(find.text('도착한 응원'), findsNothing);
 
     gateway.tap(id);
     await tester.pumpAndSettle();
-    expect(find.text(firstPhrase), findsOneWidget);
+    expect(find.text('도착한 응원'), findsOneWidget);
+    expect(findPhrase(firstPhrase), findsOneWidget);
   });
 
   testWidgets('종료된 앱을 알림으로 열면 해당 응원이 열리고 뒤로 가면 홈이다', (tester) async {
     await finishOnboarding();
     gateway.launchedBy = await insertCheer();
     await pumpApp(tester);
-    expect(find.text(firstPhrase), findsOneWidget);
+    expect(find.text('도착한 응원'), findsOneWidget);
+    expect(findPhrase(firstPhrase), findsOneWidget);
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('응원의 한마디'), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
   });
 
   testWidgets('처음 실행하면 온보딩을 거쳐 알림이 예약되고 홈이 열린다', (tester) async {
@@ -214,8 +281,7 @@ void main() {
     await finishOnboarding();
     await pumpApp(tester);
     expect(gateway.scheduled, hasLength(270));
-    await tester.tap(find.byTooltip('설정'));
-    await tester.pumpAndSettle();
+    await tapText(tester, '설정');
 
     await tapText(tester, '명언');
     var cheers = await db.select(db.cheers).get();
@@ -271,10 +337,11 @@ void main() {
     await pumpApp(tester);
     expect(find.text('새 버전이 있어요'), findsNothing);
 
-    await tester.tap(find.byTooltip('설정'));
+    await tapText(tester, '설정');
+    // 끝까지 내리면 맨 아래 버튼이 탭에 가려지지 않아야 한다.
+    await tester.drag(find.byType(ListView), const Offset(0, -2000));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('버전 1.0.0'), 200);
-    await tester.ensureVisible(find.text('업데이트'));
+    expect(find.text('버전 1.0.0'), findsOneWidget);
     await tapText(tester, '업데이트');
     expect(updater.runs, 1);
   });
@@ -379,7 +446,7 @@ void main() {
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('정해둔 시간에 응원을 보내드릴게요.'), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
   });
 
   testWidgets('작자가 있는 문구에만 작자를 표시한다', (tester) async {
@@ -422,8 +489,7 @@ void main() {
       );
 
   Future<void> openHistory(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('응원 기록'));
-    await tester.pumpAndSettle();
+    await tapText(tester, '기록');
   }
 
   String textOf(String phraseId) =>
@@ -451,7 +517,7 @@ void main() {
 
     final titles = tester
         .widgetList<ListTile>(find.byType(ListTile))
-        .map((tile) => (tile.title! as Text).data);
+        .map((tile) => (tile.title! as PhraseText).text);
     expect(titles, [
       textOf('advice-003'),
       textOf('advice-002'),
@@ -462,7 +528,7 @@ void main() {
     expect(find.text('2026년 12월 1일 화요일'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('2026년 12월 1일 화요일')).dy,
-      greaterThan(tester.getTopLeft(find.text(textOf('advice-002'))).dy),
+      greaterThan(tester.getTopLeft(findPhrase(textOf('advice-002'))).dy),
     );
     expect(find.text('오후 3:00'), findsOneWidget);
   });
@@ -474,7 +540,8 @@ void main() {
     await openHistory(tester);
     expect(find.byIcon(Icons.favorite), findsNothing);
 
-    await tapText(tester, firstPhrase);
+    await tester.tap(findPhrase(firstPhrase));
+    await tester.pumpAndSettle();
     expect(find.text('도착한 응원'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '고마워');
     await tester.pump();
@@ -500,7 +567,7 @@ void main() {
       status: CheerStatus.scheduled,
     );
     await openHistory(tester);
-    expect(find.text(firstPhrase), findsOneWidget);
+    expect(findPhrase(firstPhrase), findsOneWidget);
   });
 
   testWidgets('응원에 반응하고 홈으로 돌아오면 경험치가 올라 있다', (tester) async {
@@ -523,7 +590,7 @@ void main() {
   testWidgets('레벨이 오르면 캐릭터 외형이 바뀐다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);
-    expect(shownImage(tester), 'assets/images/character/level_1.svg');
+    expect(shownImage(tester), 'assets/images/character/level_1.png');
 
     Future<void> grant(int amount) async {
       await db
@@ -539,55 +606,47 @@ void main() {
     }
 
     await grant(100);
-    expect(shownImage(tester), 'assets/images/character/level_2.svg');
+    expect(shownImage(tester), 'assets/images/character/level_2.png');
     expect(find.text('레벨 2'), findsOneWidget);
     expect(find.text('경험치 100 / 400'), findsOneWidget);
 
     await grant(300);
-    expect(shownImage(tester), 'assets/images/character/level_3.svg');
+    expect(shownImage(tester), 'assets/images/character/level_3.png');
     expect(find.text('레벨 3'), findsOneWidget);
     expect(find.text('경험치 400 · 최고 레벨'), findsOneWidget);
   });
 
-  testWidgets('응원마다 스타일에 맞는 그림 3장을 돌려 쓰고, 다시 열면 같은 그림이다', (tester) async {
-    await finishOnboarding();
-    final ids = [for (var i = 0; i < 4; i++) await insertCheer('comfort-021')];
-    await pumpApp(tester);
-
-    Future<String> openAndClose(int id) async {
-      gateway.tap(id);
-      await tester.pumpAndSettle();
-      final image = shownImage(tester);
-      await tester.tap(find.byType(BackButton));
-      await tester.pumpAndSettle();
-      return image;
-    }
-
-    final images = [for (final id in ids) await openAndClose(id)];
-    expect(images.take(3).toSet(), {
-      'assets/images/cheer/comfort_1.svg',
-      'assets/images/cheer/comfort_2.svg',
-      'assets/images/cheer/comfort_3.svg',
-    });
-    expect(images[3], images[0]);
-    expect(await openAndClose(ids[1]), images[1]);
-  });
-
-  testWidgets('모든 그림이 앱에 포함되어 있고 SVG로 읽힌다', (tester) async {
-    final sizes = {
-      for (var level = 1; level <= 3; level++)
-        'assets/images/character/level_$level.svg': const Size(200, 200),
-      for (final style in CheerStyle.values)
-        for (var number = 1; number <= 3; number++)
-          'assets/images/cheer/${style.name}_$number.svg': const Size(360, 200),
-    };
+  testWidgets('모든 캐릭터 그림이 앱에 포함되어 있다', (tester) async {
     await tester.runAsync(() async {
-      for (final MapEntry(key: path, value: size) in sizes.entries) {
-        final info = await vg.loadPicture(SvgAssetLoader(path), null);
-        expect(info.size, size, reason: path);
-        info.picture.dispose();
+      for (var level = 1; level <= levelThresholds.length; level++) {
+        final data = await rootBundle.load(
+          'assets/images/character/level_$level.png',
+        );
+        final image = await decodeImageFromList(data.buffer.asUint8List());
+        expect((image.width, image.height), (512, 512));
+        image.dispose();
       }
     });
+  });
+
+  testWidgets('문구는 띄어쓰기에서만 줄이 바뀌고, 원래 문구를 읽어준다', (tester) async {
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: 100,
+            child: PhraseText('가나다라 마바사아', style: TextStyle(fontSize: 20)),
+          ),
+        ),
+      ),
+    );
+    final text = tester.widget<Text>(find.byType(Text));
+    expect(text.semanticsLabel, '가나다라 마바사아');
+    expect(text.data!.replaceAll('\u2060', ''), '가나다라 마바사아');
+    for (final word in text.data!.split(' ')) {
+      expect(word, word.replaceAll('\u2060', '').split('').join('\u2060'));
+    }
   });
 
   testWidgets('문구 JSON이 앱에 포함되어 있다', (tester) async {

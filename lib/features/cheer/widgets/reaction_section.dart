@@ -76,15 +76,13 @@ class _ReplyState extends State<_Reply> {
   Widget build(BuildContext context) {
     final reply = widget.reply;
     if (reply != null && !_editing) {
-      return Card(
-        child: ListTile(
-          title: Text(reply),
-          subtitle: const Text('내가 보낸 답장'),
-          trailing: IconButton(
-            tooltip: '답장 수정',
-            icon: const Icon(Icons.edit),
-            onPressed: _edit,
-          ),
+      return ListTile(
+        title: Text(reply),
+        subtitle: const Text('내가 보낸 답장'),
+        trailing: IconButton(
+          tooltip: '답장 수정',
+          icon: const Icon(Icons.edit),
+          onPressed: _edit,
         ),
       );
     }

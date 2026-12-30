@@ -8,7 +8,9 @@ import '../features/update/update_controller.dart';
 import '../features/update/update_view.dart';
 import '../notifications/cheer_scheduler.dart';
 import '../notifications/notification_gateway.dart';
+import 'day_part.dart';
 import 'router.dart';
+import 'theme.dart';
 
 class CheerfulApp extends ConsumerStatefulWidget {
   const CheerfulApp({super.key});
@@ -27,7 +29,10 @@ class _CheerfulAppState extends ConsumerState<CheerfulApp> {
     _lifecycle = AppLifecycleListener(
       onResume: () {
         // 기기 설정에서 알림을 켜거나 끄고 돌아왔을 수 있다.
-        ref.invalidate(notificationsEnabledProvider);
+        ref
+          ..invalidate(notificationsEnabledProvider)
+          // 앱이 멈춰 있던 동안에는 시간대 타이머도 멈춘다.
+          ..invalidate(dayPartProvider);
         ref.read(cheerSchedulerProvider).sync();
       },
       // onResume은 알림 창을 내렸다 올려도 불리므로, 다른 앱에 있다가 돌아온 때만 센다.
@@ -80,9 +85,7 @@ class _CheerfulAppState extends ConsumerState<CheerfulApp> {
   Widget build(BuildContext context) {
     return MaterialApp.router(
       title: '응원의 한마디',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.orange),
-      ),
+      theme: themeFor(ref.watch(dayPartProvider)),
       // 시간 선택 창 같은 기본 화면의 글자를 한국어로 보여준다.
       locale: const Locale('ko'),
       supportedLocales: const [Locale('ko')],
