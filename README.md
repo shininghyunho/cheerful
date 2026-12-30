@@ -28,7 +28,7 @@ lib/
   notifications/ 알림 예약
   features/     기능별 폴더 (onboarding, home, cheer, history, settings, update)
 assets/content/ 응원 문구 JSON
-assets/images/  캐릭터 그림 (Google Noto Emoji 3D, 라이선스는 character/LICENSE.txt)
+assets/images/  캐릭터 그림 (1~3단계)
 test/           테스트
 ```
 

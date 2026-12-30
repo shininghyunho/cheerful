@@ -3,14 +3,15 @@ import 'dart:io';
 
 import 'package:cheerful/app/app.dart';
 import 'package:cheerful/app/day_part.dart';
+import 'package:cheerful/app/glass_card.dart';
 import 'package:cheerful/app/scene_scaffold.dart';
 import 'package:cheerful/data/database/app_database.dart';
 import 'package:cheerful/data/database/enums.dart';
 import 'package:cheerful/data/phrases/cheer_phrase.dart';
-import 'package:cheerful/features/character/character_store.dart';
 import 'package:cheerful/features/cheer/widgets/heart_reaction.dart';
 import 'package:cheerful/features/cheer/widgets/phrase_text.dart';
 import 'package:cheerful/features/home/home_screen.dart';
+import 'package:cheerful/features/home/latest_cheer_card.dart';
 import 'package:cheerful/features/update/update_controller.dart';
 import 'package:cheerful/notifications/notification_gateway.dart';
 import 'package:drift/drift.dart' show DatabaseConnection, Value;
@@ -587,10 +588,10 @@ void main() {
     expect(find.text('경험치 10 / 100'), findsOneWidget);
   });
 
-  testWidgets('레벨이 오르면 캐릭터 외형이 바뀐다', (tester) async {
+  testWidgets('레벨 10과 30이 되면 캐릭터 외형이 바뀐다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);
-    expect(shownImage(tester), 'assets/images/character/level_1.png');
+    expect(shownImage(tester), 'assets/images/character/stage_1.png');
 
     Future<void> grant(int amount) async {
       await db
@@ -605,25 +606,85 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await grant(100);
-    expect(shownImage(tester), 'assets/images/character/level_2.png');
-    expect(find.text('레벨 2'), findsOneWidget);
-    expect(find.text('경험치 100 / 400'), findsOneWidget);
+    await grant(890);
+    expect(shownImage(tester), 'assets/images/character/stage_1.png');
+    expect(find.text('레벨 9'), findsOneWidget);
+    expect(find.text('경험치 90 / 100'), findsOneWidget);
 
-    await grant(300);
-    expect(shownImage(tester), 'assets/images/character/level_3.png');
-    expect(find.text('레벨 3'), findsOneWidget);
-    expect(find.text('경험치 400 · 최고 레벨'), findsOneWidget);
+    await grant(10);
+    expect(shownImage(tester), 'assets/images/character/stage_2.png');
+    expect(find.text('레벨 10'), findsOneWidget);
+    expect(find.text('경험치 0 / 100'), findsOneWidget);
+
+    await grant(2000);
+    expect(shownImage(tester), 'assets/images/character/stage_3.png');
+    expect(find.text('레벨 30'), findsOneWidget);
+    expect(find.text('경험치 0 / 100'), findsOneWidget);
+  });
+
+  testWidgets('홈의 캐릭터는 단계가 오를수록 커지고, 항상 카드 위에 앉아 있다', (tester) async {
+    tester.view
+      ..physicalSize = const Size(384, 832)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await finishOnboarding();
+    await pumpApp(tester);
+
+    for (final (xp, size) in [(0, 240.0), (900, 270.0), (2000, 300.0)]) {
+      if (xp > 0) {
+        await db
+            .into(db.xpGrants)
+            .insert(
+              XpGrantsCompanion.insert(
+                cheerId: await insertCheer(),
+                amount: xp,
+                grantedAt: DateTime(2026, 12, 1),
+              ),
+            );
+        await tester.pumpAndSettle();
+      }
+      final character = tester.getRect(find.byType(Image));
+      final card = tester.getRect(find.byType(LatestCheerCard));
+      expect(character.size, Size.square(size));
+      expect(character.bottom - card.top, 22);
+      expect(character.center.dx, card.center.dx);
+    }
+  });
+
+  testWidgets('아래쪽 탭은 시스템 버튼과 떨어져 있고, 지금 탭을 알려준다', (tester) async {
+    tester.view
+      ..physicalSize = const Size(384, 832)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(bottom: 48)
+      ..viewPadding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
+    await finishOnboarding();
+    await pumpApp(tester);
+
+    final tabs = tester.getRect(
+      find.ancestor(of: find.text('홈'), matching: find.byType(GlassCard)),
+    );
+    expect(tabs.height, 48);
+    expect(tabs.bottom, 832 - 48 - 12);
+
+    Matcher selected(bool value) =>
+        isSemantics(isButton: true, isSelected: value, hasTapAction: true);
+    expect(tester.getSemantics(find.text('홈')), selected(true));
+    expect(tester.getSemantics(find.text('기록')), selected(false));
+
+    await tapText(tester, '기록');
+    expect(tester.getSemantics(find.text('홈')), selected(false));
+    expect(tester.getSemantics(find.text('기록').last), selected(true));
   });
 
   testWidgets('모든 캐릭터 그림이 앱에 포함되어 있다', (tester) async {
     await tester.runAsync(() async {
-      for (var level = 1; level <= levelThresholds.length; level++) {
+      for (var stage = 1; stage <= 3; stage++) {
         final data = await rootBundle.load(
-          'assets/images/character/level_$level.png',
+          'assets/images/character/stage_$stage.png',
         );
         final image = await decodeImageFromList(data.buffer.asUint8List());
-        expect((image.width, image.height), (512, 512));
+        expect((image.width, image.height), (724, 724));
         image.dispose();
       }
     });

@@ -15,7 +15,7 @@ class CharacterImage extends ConsumerWidget {
     if (xp == null) return SizedBox.square(dimension: size);
     final level = levelFor(xp);
     return Image.asset(
-      'assets/images/character/level_$level.png',
+      'assets/images/character/stage_${stageFor(level)}.png',
       width: size,
       height: size,
       semanticLabel: '레벨 $level 캐릭터',
@@ -38,9 +38,7 @@ class XpStatus extends ConsumerWidget {
 
   Widget _content(BuildContext context, int xp) {
     final level = levelFor(xp);
-    final isMaxLevel = level == levelThresholds.length;
-    final start = levelThresholds[level - 1];
-    final next = isMaxLevel ? null : levelThresholds[level];
+    final progress = xp % xpPerLevel;
     final style = Theme.of(context).textTheme.titleSmall;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -50,14 +48,11 @@ class XpStatus extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           children: [
             Text('레벨 $level', style: style),
-            Text(
-              next == null ? '경험치 $xp · 최고 레벨' : '경험치 $xp / $next',
-              style: style,
-            ),
+            Text('경험치 $progress / $xpPerLevel', style: style),
           ],
         ),
         LinearProgressIndicator(
-          value: next == null ? 1 : (xp - start) / (next - start),
+          value: progress / xpPerLevel,
           minHeight: 8,
           borderRadius: BorderRadius.circular(4),
           backgroundColor: Theme.of(context).colorScheme.onSurface

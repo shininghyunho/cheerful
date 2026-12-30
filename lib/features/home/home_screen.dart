@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/day_part.dart';
 import '../../app/scene_scaffold.dart';
+import '../character/character_store.dart';
 import '../character/character_view.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../settings/settings_store.dart';
@@ -55,9 +56,7 @@ class HomeScreen extends ConsumerWidget {
                           ?.copyWith(fontWeight: FontWeight.w800, height: 1.32),
                     ),
                     const Spacer(),
-                    const Center(child: CharacterImage(size: 200)),
-                    const Spacer(),
-                    const LatestCheerCard(),
+                    const _CharacterOnCard(),
                     const SizedBox(height: 20),
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 6),
@@ -70,6 +69,35 @@ class HomeScreen extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 최근 응원 카드의 윗변에 앉은 캐릭터. 단계가 오를수록 커진다.
+class _CharacterOnCard extends ConsumerWidget {
+  const _CharacterOnCard();
+
+  /// 캐릭터의 발이 카드와 겹치는 높이.
+  static const _overlap = 22.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final level = levelFor(ref.watch(totalXpProvider).value ?? 0);
+    final size = switch (stageFor(level)) {
+      1 => 240.0,
+      2 => 270.0,
+      _ => 300.0,
+    };
+    return Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: size - _overlap),
+          child: const LatestCheerCard(),
+        ),
+        // 카드보다 나중에 그려야 발이 카드 앞에 보인다.
+        IgnorePointer(child: CharacterImage(size: size)),
+      ],
     );
   }
 }

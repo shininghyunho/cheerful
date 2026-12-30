@@ -16,7 +16,8 @@ class LatestCheerCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return GlassCard(
-      padding: const EdgeInsets.all(22),
+      // 위쪽은 카드에 앉은 캐릭터의 발과 글자가 겹치지 않게 더 띄운다.
+      padding: const EdgeInsets.fromLTRB(22, 30, 22, 22),
       child: switch (ref.watch(historyProvider)) {
         AsyncData(:final value) => _content(
           context,
