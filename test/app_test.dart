@@ -1555,7 +1555,7 @@ void main() {
     expect(find.text('경험치 5 / 100'), findsOneWidget);
   });
 
-  testWidgets('레벨 10과 30이 되면 캐릭터 외형이 바뀐다', (tester) async {
+  testWidgets('레벨 5와 10이 되면 캐릭터 외형이 바뀐다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);
     expect(shownImage(tester), 'assets/images/character/stage_1.png');
@@ -1574,19 +1574,19 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await grant(890);
+    await grant(390);
     expect(shownImage(tester), 'assets/images/character/stage_1.png');
-    expect(find.text('레벨 9'), findsOneWidget);
+    expect(find.text('레벨 4'), findsOneWidget);
     expect(find.text('경험치 90 / 100'), findsOneWidget);
 
     await grant(10);
     expect(shownImage(tester), 'assets/images/character/stage_2.png');
-    expect(find.text('레벨 10'), findsOneWidget);
+    expect(find.text('레벨 5'), findsOneWidget);
     expect(find.text('경험치 0 / 100'), findsOneWidget);
 
-    await grant(2000);
+    await grant(500);
     expect(shownImage(tester), 'assets/images/character/stage_3.png');
-    expect(find.text('레벨 30'), findsOneWidget);
+    expect(find.text('레벨 10'), findsOneWidget);
     expect(find.text('경험치 0 / 100'), findsOneWidget);
   });
 
@@ -1598,7 +1598,7 @@ void main() {
     await finishOnboarding();
     await pumpApp(tester);
 
-    for (final (xp, size) in [(0, 240.0), (900, 270.0), (2000, 300.0)]) {
+    for (final (xp, size) in [(0, 240.0), (400, 270.0), (500, 300.0)]) {
       if (xp > 0) {
         await db
             .into(db.xpGrants)

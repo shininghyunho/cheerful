@@ -11,8 +11,8 @@ int levelFor(int xp) => xp ~/ xpPerLevel + 1;
 
 /// 레벨에 해당하는 캐릭터 단계(1~3). 단계마다 외형이 다르다.
 int stageFor(int level) => switch (level) {
-  < 10 => 1,
-  < 30 => 2,
+  < 5 => 1,
+  < 10 => 2,
   _ => 3,
 };
 
