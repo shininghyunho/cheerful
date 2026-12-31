@@ -21,8 +21,8 @@ class AppShell extends ConsumerWidget {
     // 미리 읽어 둔다. 기록 화면에서는 보이는 페이지만 구독한다.
     if (onboarded && location != AppRoutes.history) {
       ref
-        ..listen(historyCountProvider, (_, _) {})
-        ..listen(historyPageProvider(0), (_, _) {});
+        ..listen(historyCountProvider(false), (_, _) {})
+        ..listen(historyPageProvider((page: 0, likedOnly: false)), (_, _) {});
     }
     return PopScope(
       // 다른 탭에서 뒤로 가기를 누르면 앱을 닫지 않고 홈으로 간다.

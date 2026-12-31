@@ -78,8 +78,8 @@ class _XpToastState extends State<_XpToast>
     final colors = theme.colorScheme;
     final (:kind, :amount) = widget.change;
     final (icon, action) = switch ((kind, amount > 0)) {
-      (XpKind.heart, true) => (Icons.favorite, '하트를 눌렀어요'),
-      (XpKind.heart, false) => (Icons.favorite_border, '하트를 취소했어요'),
+      (XpKind.heart, true) => (Icons.favorite, '좋아요를 눌렀어요'),
+      (XpKind.heart, false) => (Icons.favorite_border, '좋아요를 취소했어요'),
       (XpKind.reply, true) => (Icons.check, '답장을 보냈어요'),
       (XpKind.reply, false) => (Icons.close, '답장을 지웠어요'),
     };

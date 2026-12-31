@@ -267,9 +267,9 @@ void main() {
     }
 
     await tapAndWait(find.byTooltip('좋아요'));
-    expect(find.text('하트를 눌렀어요 · 경험치 +5'), findsOneWidget);
+    expect(find.text('좋아요를 눌렀어요 · 경험치 +5'), findsOneWidget);
     await tester.pumpAndSettle();
-    expect(find.text('하트를 눌렀어요 · 경험치 +5'), findsNothing);
+    expect(find.text('좋아요를 눌렀어요 · 경험치 +5'), findsNothing);
     expect(find.text('경험치 5 / 100'), findsOneWidget);
 
     Future<void> expectToast(Finder button, String message, int xp) async {
@@ -282,8 +282,8 @@ void main() {
       expect(find.text('경험치 $xp / 100'), findsOneWidget);
     }
 
-    await expectToast(find.byTooltip('좋아요 취소'), '하트를 취소했어요 · 경험치 -5', 0);
-    await expectToast(find.byTooltip('좋아요'), '하트를 눌렀어요 · 경험치 +5', 5);
+    await expectToast(find.byTooltip('좋아요 취소'), '좋아요를 취소했어요 · 경험치 -5', 0);
+    await expectToast(find.byTooltip('좋아요'), '좋아요를 눌렀어요 · 경험치 +5', 5);
 
     final [first, second, _] = replyOptionsFor(cheerId);
     await expectToast(find.text(first), '답장을 보냈어요 · 경험치 +10', 15);
@@ -365,7 +365,7 @@ void main() {
     expect(input, findsOneWidget);
   });
 
-  testWidgets('답장을 쓰다가 답장 버튼이나 하트를 누르면 키보드가 닫힌다', (tester) async {
+  testWidgets('답장을 쓰다가 답장 버튼이나 좋아요를 누르면 키보드가 닫힌다', (tester) async {
     await finishOnboarding();
     final id = await insertCheer();
     await pumpApp(tester);
@@ -1112,6 +1112,12 @@ void main() {
         ),
       );
 
+  /// 기록 항목에 붙는 좋아요 표시.
+  final likeMarks = find.descendant(
+    of: find.byType(ListTile),
+    matching: find.byIcon(Icons.favorite),
+  );
+
   Future<void> openHistory(WidgetTester tester) async {
     await tapText(tester, '기록');
   }
@@ -1163,7 +1169,7 @@ void main() {
     final option = replyOptionsFor(id).first;
     await pumpApp(tester);
     await openHistory(tester);
-    expect(find.byIcon(Icons.favorite), findsNothing);
+    expect(likeMarks, findsNothing);
 
     await tester.tap(findPhrase(firstPhrase));
     await tester.pumpAndSettle();
@@ -1177,7 +1183,7 @@ void main() {
 
     expect(find.text('응원 기록'), findsOneWidget);
     expect(find.text('오전 8:00\n내 답장: $option'), findsOneWidget);
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(likeMarks, findsOneWidget);
   });
 
   testWidgets('앱을 켜 둔 사이에 시각이 지난 응원도 기록에 나온다', (tester) async {
@@ -1308,7 +1314,10 @@ void main() {
     final container = ProviderScope.containerOf(tester.element(historyList));
     List<int> loadedPages() => [
       for (var page = 0; page < 6; page++)
-        if (container.read(historyPageProvider(page).exists)) page,
+        if (container.read(
+          historyPageProvider((page: page, likedOnly: false)).exists,
+        ))
+          page,
     ];
     final all = {for (final phrase in phrases.take(count)) phrase.text};
     expect(loadedPages(), [0, 1]);
@@ -1338,8 +1347,15 @@ void main() {
 
     final pages = <List<HistoryItem>>[];
     for (var page = 0; page < 3; page++) {
-      container.listen(historyPageProvider(page), (_, _) {});
-      pages.add(await container.read(historyPageProvider(page).future));
+      container.listen(
+        historyPageProvider((page: page, likedOnly: false)),
+        (_, _) {},
+      );
+      pages.add(
+        await container.read(
+          historyPageProvider((page: page, likedOnly: false)).future,
+        ),
+      );
     }
     expect([for (final page in pages) page.length], [30, 30, 1]);
     expect([
@@ -1352,6 +1368,89 @@ void main() {
     expect(pages[1].first.startsDate, isTrue);
     expect(pages[1].skip(1).any((item) => item.startsDate), isFalse);
     expect(pages[2].single.startsDate, isFalse);
+  });
+
+  Future<int> like(int cheerId) => db
+      .into(db.reactions)
+      .insert(
+        ReactionsCompanion.insert(
+          cheerId: Value(cheerId),
+          liked: const Value(true),
+        ),
+      );
+
+  Iterable<String> shownPhrases(WidgetTester tester) =>
+      tester.widgetList<PhraseText>(find.byType(PhraseText)).map((w) => w.text);
+
+  testWidgets('좋아요를 고르면 좋아요한 응원만 보이고, 다시 누르거나 전체를 누르면 모두 보인다', (tester) async {
+    await finishOnboarding();
+    await like(await insertHistory('advice-001', DateTime(2026, 12, 1, 8)));
+    await insertHistory('advice-002', DateTime(2026, 12, 2, 8));
+    await pumpApp(tester);
+    await openHistory(tester);
+    final all = [textOf('advice-002'), textOf('advice-001')];
+    expect(shownPhrases(tester), all);
+
+    await tapText(tester, '좋아요');
+    expect(shownPhrases(tester), [textOf('advice-001')]);
+    // 걸러진 응원의 날짜는 표시하지 않는다.
+    expect(find.text('2026년 12월 2일 수요일'), findsNothing);
+    expect(find.text('2026년 12월 1일 화요일'), findsOneWidget);
+
+    await tapText(tester, '좋아요');
+    expect(shownPhrases(tester), all);
+
+    await tapText(tester, '좋아요');
+    await tapText(tester, '전체');
+    expect(shownPhrases(tester), all);
+  });
+
+  testWidgets('좋아요한 응원이 없으면 안내를 보여주고, 전체 기록으로 돌아갈 수 있다', (tester) async {
+    await finishOnboarding();
+    await insertHistory('advice-001', DateTime(2026, 12, 1, 8));
+    await pumpApp(tester);
+    await openHistory(tester);
+
+    await tapText(tester, '좋아요');
+    expect(find.text('아직 좋아요를 누른 응원이 없어요'), findsOneWidget);
+    expect(find.byType(PhraseText), findsNothing);
+
+    await tapText(tester, '전체 기록 보기');
+    expect(shownPhrases(tester), [textOf('advice-001')]);
+  });
+
+  testWidgets('좋아요만 보는 중에 좋아요를 취소하면 목록에서 빠진다', (tester) async {
+    await finishOnboarding();
+    await like(await insertHistory('advice-001', DateTime(2026, 12, 1, 8)));
+    await pumpApp(tester);
+    await openHistory(tester);
+    await tapText(tester, '좋아요');
+
+    await tester.tap(findPhrase(firstPhrase));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('좋아요 취소'));
+    await tester.tap(find.byTooltip('좋아요 취소'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text('아직 좋아요를 누른 응원이 없어요'), findsOneWidget);
+  });
+
+  testWidgets('좋아요한 응원이 여러 페이지여도 모두 나온다', (tester) async {
+    await finishOnboarding();
+    final ids = await insertManyHistory(historyPageSize * 3);
+    // 하나 걸러 좋아요를 눌러 45개를 만든다.
+    for (var i = 0; i < ids.length; i += 2) {
+      await like(ids[i]);
+    }
+    await pumpApp(tester);
+    await openHistory(tester);
+    await tapText(tester, '좋아요');
+
+    expect(await scrollToEnd(tester, 200), {
+      for (var i = 0; i < ids.length; i += 2) phrases[i].text,
+    });
   });
 
   testWidgets('뒤쪽 기록에 반응하고 돌아오면 바로 표시되고 스크롤 위치가 유지된다', (tester) async {
@@ -1381,7 +1480,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect((await db.select(db.reactions).getSingle()).cheerId, ids[45]);
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(likeMarks, findsOneWidget);
     expect(historyPosition(tester).pixels, offset);
   });
 
