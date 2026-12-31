@@ -1434,6 +1434,42 @@ void main() {
     expect(shownPhrases(tester), all);
   });
 
+  testWidgets('좌우로 쓸면 전체와 좋아요가 바뀌고, 새 목록이 그 방향으로 들어온다', (tester) async {
+    await finishOnboarding();
+    await like(await insertHistory('advice-001', DateTime(2026, 12, 1, 8)));
+    await insertHistory('advice-002', DateTime(2026, 12, 2, 8));
+    await pumpApp(tester);
+    await openHistory(tester);
+    final all = [textOf('advice-002'), textOf('advice-001')];
+    final liked = findPhrase(textOf('advice-001'));
+
+    Future<void> swipe(double dx, {required bool fromRight}) async {
+      await tester.drag(find.byType(ListView), Offset(dx, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final entering = tester.getTopLeft(liked).dx;
+      await tester.pumpAndSettle();
+      final settled = tester.getTopLeft(liked).dx;
+      expect(entering, fromRight ? greaterThan(settled) : lessThan(settled));
+    }
+
+    await swipe(-200, fromRight: true);
+    expect(shownPhrases(tester), [textOf('advice-001')]);
+
+    // 끝에서 더 쓸어도 그대로다.
+    await tester.drag(find.byType(ListView), const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    expect(shownPhrases(tester), [textOf('advice-001')]);
+
+    await swipe(200, fromRight: false);
+    expect(shownPhrases(tester), all);
+
+    // 짧게 쓴 것은 무시한다.
+    await tester.drag(find.byType(ListView), const Offset(-40, 0));
+    await tester.pumpAndSettle();
+    expect(shownPhrases(tester), all);
+  });
+
   testWidgets('좋아요한 응원이 없으면 안내를 보여주고, 전체 기록으로 돌아갈 수 있다', (tester) async {
     await finishOnboarding();
     await insertHistory('advice-001', DateTime(2026, 12, 1, 8));
