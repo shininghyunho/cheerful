@@ -23,7 +23,27 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   /// 좋아요를 누른 응원만 보는지 여부. 다른 탭에 갔다 오면 전체로 돌아간다.
   bool _likedOnly = false;
 
-  void _show(bool likedOnly) => setState(() => _likedOnly = likedOnly);
+  /// 마지막으로 쓸어 넘긴 방향. 1이면 새 화면이 오른쪽에서, -1이면 왼쪽에서
+  /// 들어오고, 버튼으로 바꿨으면 0이라 움직이지 않는다.
+  double _slideFrom = 0;
+
+  /// 가로로 쓸기 시작한 위치.
+  double _dragStart = 0;
+
+  void _show(bool likedOnly, {double slideFrom = 0}) => setState(() {
+    _likedOnly = likedOnly;
+    _slideFrom = slideFrom;
+  });
+
+  /// 왼쪽으로 쓸면 좋아요, 오른쪽으로 쓸면 전체를 보여준다.
+  void _onDragEnd(DragEndDetails details) {
+    final dx = details.localPosition.dx - _dragStart;
+    if (dx.abs() < 50) return;
+    final likedOnly = dx < 0;
+    if (likedOnly != _likedOnly) {
+      _show(likedOnly, slideFrom: likedOnly ? 1 : -1);
+    }
+  }
 
   @override
   void initState() {
@@ -51,26 +71,42 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             child: _FilterBar(likedOnly: _likedOnly, onChanged: _show),
           ),
           Expanded(
-            child: switch (ref.watch(historyCountProvider(_likedOnly))) {
-              AsyncData(value: 0) when _likedOnly => _NoLikes(
-                onShowAll: () => _show(false),
-              ),
-              AsyncData(value: 0) => const Center(
-                child: Text('아직 받은 응원이 없어요.'),
-              ),
-              AsyncData(:final value) => ListView.builder(
-                // 보기를 바꾸면 맨 위부터 보여준다.
+            child: GestureDetector(
+              // 항목이 없는 빈 곳을 쓸어도 바뀌게 한다.
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (details) =>
+                  _dragStart = details.localPosition.dx,
+              onHorizontalDragEnd: _onDragEnd,
+              child: TweenAnimationBuilder<Offset>(
+                // 보기를 바꾸면 새로 만들어 들어오는 움직임을 한 번 재생한다.
                 key: ValueKey(_likedOnly),
-                itemCount: value,
-                itemBuilder: (context, index) => _HistoryItemView(
-                  index: index,
-                  count: value,
-                  likedOnly: _likedOnly,
-                ),
+                tween: Tween(begin: Offset(_slideFrom, 0), end: Offset.zero),
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOut,
+                builder: (context, offset, child) =>
+                    FractionalTranslation(translation: offset, child: child),
+                child: switch (ref.watch(historyCountProvider(_likedOnly))) {
+                  AsyncData(value: 0) when _likedOnly => _NoLikes(
+                    onShowAll: () => _show(false),
+                  ),
+                  AsyncData(value: 0) => const Center(
+                    child: Text('아직 받은 응원이 없어요.'),
+                  ),
+                  AsyncData(:final value) => ListView.builder(
+                    itemCount: value,
+                    itemBuilder: (context, index) => _HistoryItemView(
+                      index: index,
+                      count: value,
+                      likedOnly: _likedOnly,
+                    ),
+                  ),
+                  AsyncError() => const Center(
+                    child: Text('응원 기록을 불러오지 못했습니다.'),
+                  ),
+                  _ => const Center(child: CircularProgressIndicator()),
+                },
               ),
-              AsyncError() => const Center(child: Text('응원 기록을 불러오지 못했습니다.')),
-              _ => const Center(child: CircularProgressIndicator()),
-            },
+            ),
           ),
         ],
       ),
