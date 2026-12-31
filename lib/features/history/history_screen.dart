@@ -20,6 +20,11 @@ class HistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
+  /// 좋아요를 누른 응원만 보는지 여부. 다른 탭에 갔다 오면 전체로 돌아간다.
+  bool _likedOnly = false;
+
+  void _show(bool likedOnly) => setState(() => _likedOnly = likedOnly);
+
   @override
   void initState() {
     super.initState();
@@ -31,26 +36,170 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Widget build(BuildContext context) {
     return SceneScaffold(
       appBar: AppBar(title: const Text('응원 기록')),
-      body: switch (ref.watch(historyCountProvider)) {
-        AsyncData(value: 0) => const Center(child: Text('아직 받은 응원이 없어요.')),
-        AsyncData(:final value) => ListView.builder(
-          itemCount: value,
-          itemBuilder: (context, index) =>
-              _HistoryItemView(index: index, count: value),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _FilterBar(likedOnly: _likedOnly, onChanged: _show),
+          ),
+          Expanded(
+            child: switch (ref.watch(historyCountProvider(_likedOnly))) {
+              AsyncData(value: 0) when _likedOnly => _NoLikes(
+                onShowAll: () => _show(false),
+              ),
+              AsyncData(value: 0) => const Center(
+                child: Text('아직 받은 응원이 없어요.'),
+              ),
+              AsyncData(:final value) => ListView.builder(
+                // 보기를 바꾸면 맨 위부터 보여준다.
+                key: ValueKey(_likedOnly),
+                itemCount: value,
+                itemBuilder: (context, index) => _HistoryItemView(
+                  index: index,
+                  count: value,
+                  likedOnly: _likedOnly,
+                ),
+              ),
+              AsyncError() => const Center(child: Text('응원 기록을 불러오지 못했습니다.')),
+              _ => const Center(child: CircularProgressIndicator()),
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 전체 기록과 좋아요를 누른 응원 중에서 고르는 막대. 좋아요를 한 번 더 누르면
+/// 전체로 돌아간다.
+class _FilterBar extends StatelessWidget {
+  const _FilterBar({required this.likedOnly, required this.onChanged});
+
+  final bool likedOnly;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassCard(
+      clear: true,
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          Expanded(
+            child: _button(
+              context,
+              selected: !likedOnly,
+              onPressed: () => onChanged(false),
+              child: const Text('전체'),
+            ),
+          ),
+          Expanded(
+            child: _button(
+              context,
+              selected: likedOnly,
+              onPressed: () => onChanged(!likedOnly),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  Icon(
+                    Icons.favorite,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const Text('좋아요'),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _button(
+    BuildContext context, {
+    required bool selected,
+    required VoidCallback onPressed,
+    required Widget child,
+  }) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return Semantics(
+      selected: selected,
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: theme.colorScheme.onSurface,
+          backgroundColor: selected
+              ? Colors.white.withValues(alpha: dark ? 0.18 : 0.5)
+              : null,
+          minimumSize: const Size.fromHeight(44),
+          textStyle: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
-        AsyncError() => const Center(child: Text('응원 기록을 불러오지 못했습니다.')),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+        onPressed: onPressed,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// 좋아요를 누른 응원이 없을 때의 안내.
+class _NoLikes extends StatelessWidget {
+  const _NoLikes({required this.onShowAll});
+
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      // 글자를 크게 설정하거나 화면이 낮아도 잘리지 않게 한다.
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: GlassCard(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
+            children: [
+              Icon(
+                Icons.favorite_border,
+                size: 40,
+                color: theme.colorScheme.error,
+              ),
+              Text(
+                '아직 좋아요를 누른 응원이 없어요',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Text(
+                '마음에 드는 응원에 좋아요를 누르면\n여기에 모여요',
+                textAlign: TextAlign.center,
+              ),
+              FilledButton(onPressed: onShowAll, child: const Text('전체 기록 보기')),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
 /// 최신순으로 [index]번째 기록. 자기가 속한 페이지를 구독한다.
 class _HistoryItemView extends ConsumerWidget {
-  const _HistoryItemView({required this.index, required this.count});
+  const _HistoryItemView({
+    required this.index,
+    required this.count,
+    required this.likedOnly,
+  });
 
   final int index;
   final int count;
+  final bool likedOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,11 +208,14 @@ class _HistoryItemView extends ConsumerWidget {
     // 높이가 바뀌면서 보고 있던 위치가 밀린다.
     for (final neighbor in [page - 1, page + 1]) {
       if (neighbor >= 0 && neighbor * historyPageSize < count) {
-        ref.listen(historyPageProvider(neighbor), (_, _) {});
+        ref.listen(
+          historyPageProvider((page: neighbor, likedOnly: likedOnly)),
+          (_, _) {},
+        );
       }
     }
 
-    final provider = historyPageProvider(page);
+    final provider = historyPageProvider((page: page, likedOnly: likedOnly));
     final items = ref.watch(provider);
     if (items.hasError) {
       return _MessageTile(

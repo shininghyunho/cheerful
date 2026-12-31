@@ -19,19 +19,34 @@ const historyPageSize = 30;
 /// 기록 화면의 한 항목. [startsDate]가 true면 이 항목부터 날짜가 바뀐다.
 typedef HistoryItem = ({HistoryEntry entry, bool startsDate});
 
-/// 받은 응원의 전체 개수.
-final historyCountProvider = StreamProvider.autoDispose<int>((ref) {
+/// 받은 응원의 개수. [likedOnly]면 좋아요를 누른 응원만 센다.
+final historyCountProvider = StreamProvider.autoDispose.family<int, bool>((
+  ref,
+  likedOnly,
+) {
   final db = ref.watch(databaseProvider);
+  final liked = db.selectOnly(db.reactions)
+    ..addColumns([db.reactions.cheerId])
+    ..where(db.reactions.liked.equals(true));
   return db.cheers
-      .count(where: (t) => t.status.equalsValue(CheerStatus.sent))
+      .count(
+        where: (t) {
+          final sent = t.status.equalsValue(CheerStatus.sent);
+          return likedOnly ? sent & t.id.isInQuery(liked) : sent;
+        },
+      )
       .watchSingle();
 });
 
-/// 받은 응원을 최신순으로 [historyPageSize]개씩 나눈 페이지. 첫 페이지는 0이다.
+/// 페이지 번호(첫 페이지는 0)와 좋아요를 누른 응원만 읽을지 여부.
+typedef HistoryPage = ({int page, bool likedOnly});
+
+/// 받은 응원을 최신순으로 [historyPageSize]개씩 나눈 페이지.
 ///
 /// 응원이나 반응이 바뀌면 다시 보내고, 구독하는 항목이 없으면 메모리에서 지운다.
 final historyPageProvider = StreamProvider.autoDispose
-    .family<List<HistoryItem>, int>((ref, page) async* {
+    .family<List<HistoryItem>, HistoryPage>((ref, key) async* {
+      final (:page, :likedOnly) = key;
       final db = ref.watch(databaseProvider);
       final phraseById = await ref.watch(_phraseByIdProvider.future);
 
@@ -41,6 +56,7 @@ final historyPageProvider = StreamProvider.autoDispose
       final query = _sentCheers(
         db,
       )..limit(historyPageSize + extra, offset: page * historyPageSize - extra);
+      if (likedOnly) query.where(db.reactions.liked.equals(true));
 
       yield* query.watch().map((rows) {
         final entries = [for (final row in rows) _toEntry(db, row, phraseById)];
