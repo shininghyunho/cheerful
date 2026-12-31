@@ -1,17 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/database/enums.dart';
+import '../reaction_store.dart';
 
-/// [save]가 경험치를 지급했으면 화면 위에서 알림을 내려 보여준다.
-Future<void> showXpToast(BuildContext context, Future<XpKind?> save) async {
+/// [save]가 경험치를 바꿨으면 화면 위에서 알림을 내려 보여준다.
+Future<void> showXpToast(BuildContext context, Future<XpChange?> save) async {
   // 저장하는 사이에 화면이 바뀔 수 있어 미리 구해 둔다.
   final overlay = Overlay.of(context, rootOverlay: true);
-  final kind = await save;
-  if (kind == null || !overlay.mounted) return;
+  final change = await save;
+  if (change == null || !overlay.mounted) return;
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (_) => _XpToast(
-      kind,
+      change,
       onDone: () => entry
         ..remove()
         ..dispose(),
@@ -22,9 +23,9 @@ Future<void> showXpToast(BuildContext context, Future<XpKind?> save) async {
 
 /// 내려와서 잠깐 머문 뒤 다시 올라가는 알림.
 class _XpToast extends StatefulWidget {
-  const _XpToast(this.kind, {required this.onDone});
+  const _XpToast(this.change, {required this.onDone});
 
-  final XpKind kind;
+  final XpChange change;
   final VoidCallback onDone;
 
   @override
@@ -75,9 +76,12 @@ class _XpToastState extends State<_XpToast>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final (icon, action) = switch (widget.kind) {
-      XpKind.heart => (Icons.favorite, '하트를 눌렀어요'),
-      XpKind.reply => (Icons.check, '답장을 보냈어요'),
+    final (:kind, :amount) = widget.change;
+    final (icon, action) = switch ((kind, amount > 0)) {
+      (XpKind.heart, true) => (Icons.favorite, '하트를 눌렀어요'),
+      (XpKind.heart, false) => (Icons.favorite_border, '하트를 취소했어요'),
+      (XpKind.reply, true) => (Icons.check, '답장을 보냈어요'),
+      (XpKind.reply, false) => (Icons.close, '답장을 지웠어요'),
     };
     final still = MediaQuery.disableAnimationsOf(context);
     final toast = Material(
@@ -93,7 +97,7 @@ class _XpToastState extends State<_XpToast>
             Icon(icon, size: 20, color: const Color(0xFFFF6B81)),
             Flexible(
               child: Text(
-                '$action · 경험치 +${widget.kind.amount}',
+                '$action · 경험치 ${amount > 0 ? '+' : ''}$amount',
                 style: theme.textTheme.titleSmall?.copyWith(
                   color: colors.onInverseSurface,
                   fontWeight: FontWeight.w700,

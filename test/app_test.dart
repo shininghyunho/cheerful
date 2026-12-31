@@ -250,6 +250,7 @@ void main() {
     // 고른 답장을 다시 누르면 답장만 지워진다.
     await tapVisible(tester, find.text(second));
     expect(await saved(), (true, null));
+    expect(find.text('경험치 5 / 100'), findsOneWidget);
   });
 
   testWidgets('좋아요와 답장으로 경험치를 받으면 알림이 내려왔다가 사라진다', (tester) async {
@@ -271,20 +272,30 @@ void main() {
     expect(find.text('하트를 눌렀어요 · 경험치 +5'), findsNothing);
     expect(find.text('경험치 5 / 100'), findsOneWidget);
 
-    // 점수가 오르지 않으면 알림도 없다.
-    await tapAndWait(find.byTooltip('좋아요 취소'));
-    await tapAndWait(find.byTooltip('좋아요'));
-    expect(find.textContaining('경험치 +'), findsNothing);
+    Future<void> expectToast(Finder button, String message, int xp) async {
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tapAndWait(button);
+      expect(find.text(message), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsNothing);
+      expect(find.text('경험치 $xp / 100'), findsOneWidget);
+    }
+
+    await expectToast(find.byTooltip('좋아요 취소'), '하트를 취소했어요 · 경험치 -5', 0);
+    await expectToast(find.byTooltip('좋아요'), '하트를 눌렀어요 · 경험치 +5', 5);
+
+    final [first, second, _] = replyOptionsFor(cheerId);
+    await expectToast(find.text(first), '답장을 보냈어요 · 경험치 +10', 15);
+
+    // 다른 문구로 바꾸면 점수가 그대로라 알림도 없다.
+    await tester.ensureVisible(find.text(second));
+    await tester.pumpAndSettle();
+    await tapAndWait(find.text(second));
+    expect(find.textContaining('· 경험치'), findsNothing);
     await tester.pumpAndSettle();
 
-    final option = replyOptionsFor(cheerId).first;
-    await tester.ensureVisible(find.text(option));
-    await tester.pumpAndSettle();
-    await tapAndWait(find.text(option));
-    expect(find.text('답장을 보냈어요 · 경험치 +10'), findsOneWidget);
-    await tester.pumpAndSettle();
-    expect(find.text('답장을 보냈어요 · 경험치 +10'), findsNothing);
-    expect(find.text('경험치 15 / 100'), findsOneWidget);
+    await expectToast(find.text(second), '답장을 지웠어요 · 경험치 -10', 5);
   });
 
   testWidgets('직접 입력했던 답장은 그대로 보이고, 버튼으로 바꿀 수 있다', (tester) async {
@@ -336,6 +347,7 @@ void main() {
     await tapVisible(tester, find.byTooltip('답장 지우기'));
     expect(await saved(), isNull);
     expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    expect(find.text('경험치 0 / 100'), findsOneWidget);
 
     // 상세 화면에서도 쓸 수 있고, 50자를 넘는 글자는 입력되지 않는다.
     gateway.tap(id);

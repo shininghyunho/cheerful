@@ -44,31 +44,42 @@ void main() {
       for (final g in await db.select(db.xpGrants).get()) (g.cheerId, g.amount),
     ];
 
+    const heart = (kind: XpKind.heart, amount: 5);
+    const reply = (kind: XpKind.reply, amount: 10);
+    const heartBack = (kind: XpKind.heart, amount: -5);
+    const replyBack = (kind: XpKind.reply, amount: -10);
+
     test('좋아요는 5, 답장은 10을 지급하고 둘 다 하면 15다', () async {
       final id = await insertCheer();
-      expect(await store.setLiked(id, true), XpKind.heart);
-      expect(await store.setReply(id, '고마워'), XpKind.reply);
+      expect(await store.setLiked(id, true), heart);
+      expect(await store.setReply(id, '고마워'), reply);
       expect(await grants(), [(id, 5), (id, 10)]);
 
       final reaction = await db.select(db.reactions).getSingle();
       expect((reaction.liked, reaction.reply), (true, '고마워'));
     });
 
-    test('좋아요를 취소했다가 다시 눌러도 추가로 지급하거나 회수하지 않는다', () async {
-      final id = await insertCheer();
-      await store.setLiked(id, true);
-      expect(await store.setLiked(id, false), isNull);
-      expect(await store.setLiked(id, true), isNull);
-      expect(await grants(), [(id, 5)]);
-    });
-
-    test('답장을 고치거나 지웠다가 다시 써도 한 번만 지급한다', () async {
+    test('좋아요를 취소하면 회수하고, 다시 누르면 다시 지급한다', () async {
       final id = await insertCheer();
       await store.setReply(id, '고마워');
-      expect(await store.setReply(id, '또 고마워'), isNull);
-      expect(await store.setReply(id, ''), isNull);
-      expect(await store.setReply(id, '다시'), isNull);
+      for (var i = 0; i < 2; i++) {
+        expect(await store.setLiked(id, true), heart);
+        expect(await store.setLiked(id, true), isNull);
+        expect(await store.setLiked(id, false), heartBack);
+        expect(await store.setLiked(id, false), isNull);
+      }
       expect(await grants(), [(id, 10)]);
+    });
+
+    test('답장을 지우면 회수하고, 다시 쓰면 다시 지급한다. 고치면 그대로다', () async {
+      final id = await insertCheer();
+      await store.setLiked(id, true);
+      expect(await store.setReply(id, '고마워'), reply);
+      expect(await store.setReply(id, '또 고마워'), isNull);
+      expect(await store.setReply(id, ''), replyBack);
+      expect(await store.setReply(id, ''), isNull);
+      expect(await store.setReply(id, '다시'), reply);
+      expect(await grants(), [(id, 5), (id, 10)]);
     });
 
     test('좋아요 취소와 빈 답장에는 지급하지 않는다', () async {
@@ -84,6 +95,10 @@ void main() {
       await store.setLiked(first, true);
       await store.setLiked(second, true);
       expect(await grants(), [(first, 5), (second, 5)]);
+
+      // 한 응원을 취소해도 다른 응원의 경험치는 남는다.
+      await store.setLiked(first, false);
+      expect(await grants(), [(second, 5)]);
     });
   });
 }
