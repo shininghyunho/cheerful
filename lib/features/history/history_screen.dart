@@ -34,6 +34,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // 보기를 바꿀 때 로딩 표시가 잠깐 나오며 화면이 깜빡이지 않도록, 반대쪽
+    // 보기의 첫 화면을 미리 읽어 둔다.
+    ref
+      ..listen(historyCountProvider(!_likedOnly), (_, _) {})
+      ..listen(
+        historyPageProvider((page: 0, likedOnly: !_likedOnly)),
+        (_, _) {},
+      );
     return SceneScaffold(
       appBar: AppBar(title: const Text('응원 기록')),
       body: Column(

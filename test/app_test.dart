@@ -1305,6 +1305,35 @@ void main() {
     }
   });
 
+  testWidgets('전체와 좋아요를 번갈아 눌러도 첫 프레임부터 기록이 제자리에 나온다', (tester) async {
+    await finishOnboarding();
+    final ids = await insertManyHistory(3);
+    await db
+        .into(db.reactions)
+        .insert(
+          ReactionsCompanion.insert(
+            cheerId: Value(ids[1]),
+            liked: const Value(true),
+          ),
+        );
+    await pumpApp(tester);
+    await openHistory(tester);
+
+    for (final filter in ['좋아요', '전체', '좋아요', '전체']) {
+      await tester.tap(find.widgetWithText(TextButton, filter));
+      final frames = <Map<String, double>>[];
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        frames.add(phrasePositions(tester));
+      }
+      // 읽기가 끝나기 전에 실패하면 DB를 닫지 못해 테스트가 멈춘다.
+      await tester.pumpAndSettle();
+      final settled = phrasePositions(tester);
+      expect(settled, isNotEmpty);
+      expect(frames, everyElement(settled), reason: '$filter 누름');
+    }
+  });
+
   testWidgets('끝까지 내렸다가 올려도 빠지거나 튀지 않고, 멀어진 페이지는 해제된다', (tester) async {
     const count = historyPageSize * 6;
     await finishOnboarding();
