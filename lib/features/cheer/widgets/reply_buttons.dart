@@ -230,12 +230,19 @@ class _ReplyInputState extends State<_ReplyInput> {
       // Android에서는 바깥을 눌러도 키보드가 저절로 닫히지 않는다.
       onTapOutside: (_) => _close(),
       style: theme.textTheme.bodyMedium,
+      // 50자 제한이 보이게 지금 글자 수를 함께 보여준다.
+      buildCounter:
+          (
+            context, {
+            required currentLength,
+            required isFocused,
+            required maxLength,
+          }) => Text('$currentLength / $maxLength자'),
       decoration: InputDecoration(
         hintText: '하고 싶은 말을 써보세요',
         hintStyle: theme.textTheme.bodyMedium?.copyWith(
           color: colors.onSurfaceVariant,
         ),
-        counterText: '',
         isDense: true,
         filled: true,
         fillColor: Colors.white.withValues(alpha: dark ? 0.14 : 0.9),

@@ -72,8 +72,18 @@ class _CheerfulAppState extends ConsumerState<CheerfulApp> {
     }
   }
 
-  void _openCheer(int cheerId) =>
-      ref.read(routerProvider).push(AppRoutes.cheer(cheerId));
+  void _openCheer(int cheerId) {
+    final router = ref.read(routerProvider);
+    final current = router.routerDelegate.currentConfiguration.uri.path;
+    // 같은 응원 상세를 보고 있으면 그대로 두고, 다른 응원이면 교체한다.
+    // 알림을 다시 눌러도 상세 화면이 겹쳐 쌓이지 않는다.
+    if (current == AppRoutes.cheer(cheerId)) return;
+    if (current.startsWith('/cheers/')) {
+      router.replace(AppRoutes.cheer(cheerId));
+    } else {
+      router.push(AppRoutes.cheer(cheerId));
+    }
+  }
 
   @override
   void dispose() {
