@@ -746,23 +746,23 @@ class _AlarmEditor extends StatelessWidget {
             label: const Text('문구 수정'),
           ),
         ] else
-          for (final row in [
-            styles.sublist(0, 2),
-            styles.sublist(2, 4),
-            styles.sublist(4),
-          ])
-            Row(
-              spacing: 6,
-              children: [
-                for (final style in row)
-                  Expanded(
-                    child: _StyleButton(
-                      style: style,
-                      selected: style == alarm.style,
-                      onTap: () => onStyle(style),
+          for (var start = 0; start < styles.length; start += 3)
+            // 큰 글자에서 이름이 두 줄이 되어도 같은 줄의 버튼 높이를 맞춘다.
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [
+                  for (final style in styles.sublist(start, start + 3))
+                    Expanded(
+                      child: _StyleButton(
+                        style: style,
+                        selected: style == alarm.style,
+                        onTap: () => onStyle(style),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
       ],
     );
@@ -785,18 +785,36 @@ class _StyleButton extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       selected: selected,
-      child: TextButton.icon(
+      child: TextButton(
         onPressed: onTap,
         style: TextButton.styleFrom(
-          alignment: Alignment.centerLeft,
-          minimumSize: const Size(0, 44),
+          minimumSize: const Size(0, 74),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           backgroundColor: selected ? colors.primary : _fillColor(context),
           foregroundColor: selected ? colors.onPrimary : colors.onSurface,
         ),
-        icon: Icon(style.icon, size: 18),
-        label: Text(style.label),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            // 시계의 알림 버튼과 같은 색을 쓴다.
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: style.color,
+                border: Border.all(width: 2, color: Colors.white),
+              ),
+              child: Icon(style.icon, size: 18, color: Colors.white),
+            ),
+            Text(style.label, textAlign: TextAlign.center),
+          ],
+        ),
       ),
     );
   }

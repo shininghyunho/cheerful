@@ -639,6 +639,34 @@ void main() {
     await expectScheduled({560: 'quote', 900: 'advice'});
   });
 
+  testWidgets('시계의 스타일 버튼은 3칸씩 2줄이고, 사자성어를 고를 수 있다', (tester) async {
+    await finishOnboarding();
+    await pumpApp(tester);
+    await tapText(tester, '설정');
+    await tester.ensureVisible(find.text('사자성어'));
+    await tester.pumpAndSettle();
+
+    final centers = [
+      for (final label in [
+        '응원의 말',
+        '현실적인 조언',
+        '각성하는 말',
+        '명언',
+        '오늘의 운세',
+        '사자성어',
+      ])
+        tester.getCenter(find.text(label)),
+    ];
+    expect({for (final c in centers.take(3)) c.dy}, hasLength(1));
+    expect({for (final c in centers.skip(3)) c.dy}, hasLength(1));
+    expect(centers[3].dx, centers[0].dx);
+    expect(centers[5].dx, centers[2].dx);
+
+    await tapVisible(tester, find.text('사자성어'));
+    await waitForSync(tester);
+    await expectScheduled({480: 'idiom', 900: 'advice', 1350: 'advice'});
+  });
+
   testWidgets('+ 버튼으로 10개까지 늘리고, 1개까지 줄이고, 되돌릴 수 있다', (tester) async {
     await finishOnboarding();
     await pumpApp(tester);
@@ -1893,7 +1921,7 @@ void main() {
     final raw = await tester.runAsync(
       () => rootBundle.loadString('assets/content/cheers.json'),
     );
-    expect(jsonDecode(raw!) as List, hasLength(3000));
+    expect(jsonDecode(raw!) as List, hasLength(3600));
   });
 
   group('내 문구', () {
