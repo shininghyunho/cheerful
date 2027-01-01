@@ -101,6 +101,10 @@ void main() {
     }
   });
 
+  test('작자를 모르는 명언은 표기가 하나다', () {
+    expect(all.map((p) => p.author), isNot(contains('작자미상')));
+  });
+
   test('하루 3개씩 90일을 골라도 30일 안에 같은 문구가 나오지 않는다', () {
     for (final style in CheerStyle.values) {
       final usedAt = <String, List<DateTime>>{};
