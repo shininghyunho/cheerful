@@ -1893,7 +1893,7 @@ void main() {
     final raw = await tester.runAsync(
       () => rootBundle.loadString('assets/content/cheers.json'),
     );
-    expect(jsonDecode(raw!) as List, hasLength(750));
+    expect(jsonDecode(raw!) as List, hasLength(3000));
   });
 
   group('내 문구', () {
