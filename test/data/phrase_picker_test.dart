@@ -83,9 +83,9 @@ void main() {
     expect(() => pickedIds([]), throwsStateError);
   });
 
-  test('문구는 스타일마다 150개이고 ID와 내용이 겹치지 않는다', () {
+  test('문구는 스타일마다 600개이고 ID와 내용이 겹치지 않는다', () {
     for (final style in CheerStyle.values) {
-      expect(all.where((p) => p.style == style), hasLength(150));
+      expect(all.where((p) => p.style == style), hasLength(600));
     }
     expect({for (final p in all) p.id}, hasLength(all.length));
     // 띄어쓰기와 문장 부호만 다른 문구도 같은 문구로 본다.
