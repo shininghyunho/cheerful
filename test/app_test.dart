@@ -331,7 +331,7 @@ void main() {
         (await db.select(db.reactions).getSingle()).reply;
 
     // 글자 수와 50자 제한이 보인다.
-    await tester.ensureVisible(input);
+    await tapVisible(tester, input);
     expect(find.text('0 / 50자'), findsOneWidget);
 
     // 공백만 있으면 보낼 수 없다.
@@ -606,10 +606,7 @@ void main() {
     await pumpApp(tester);
     expect(find.text('켜진 알림이 없어요'), findsOneWidget);
     expect(find.text('정해둔 시간에 응원을 보내드릴게요.'), findsNothing);
-    expect(
-      find.text('켜진 알림이 없어요. 설정에서 알림을 켜주세요.'),
-      findsOneWidget,
-    );
+    expect(find.text('켜진 알림이 없어요. 설정에서 알림을 켜주세요.'), findsOneWidget);
 
     await tapText(tester, '알림 켜기');
     expect(find.text('응원 시계'), findsOneWidget);

@@ -36,9 +36,7 @@ class LatestCheerCard extends ConsumerWidget {
         width: double.infinity,
         child: Text(
           // 켜진 알림이 없으면 보내겠다고 안내하지 않는다.
-          noneEnabled
-              ? '켜진 알림이 없어요. 설정에서 알림을 켜주세요.'
-              : '정해둔 시간에 응원을 보내드릴게요.',
+          noneEnabled ? '켜진 알림이 없어요. 설정에서 알림을 켜주세요.' : '정해둔 시간에 응원을 보내드릴게요.',
           style: theme.textTheme.titleMedium,
         ),
       );

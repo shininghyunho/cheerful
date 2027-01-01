@@ -58,6 +58,8 @@ class _PhraseSheetState extends ConsumerState<_PhraseSheet> {
 
   @override
   void dispose() {
+    // 화면 이동 등으로 창이 그냥 사라져도 다음에 다시 열 수 있게 한다.
+    _phraseSheetOpen = false;
     _text.dispose();
     super.dispose();
   }
@@ -224,7 +226,9 @@ class _PhraseSheetState extends ConsumerState<_PhraseSheet> {
                               icon: const Icon(Icons.remove),
                             ),
                             TextButton(
-                              onPressed: _pickingTime || _busy ? null : _pickTime,
+                              onPressed: _pickingTime || _busy
+                                  ? null
+                                  : _pickTime,
                               child: Text(
                                 _time.format(context),
                                 style: theme.textTheme.titleLarge?.copyWith(
@@ -255,7 +259,9 @@ class _PhraseSheetState extends ConsumerState<_PhraseSheet> {
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(52),
                       ),
-                      onPressed: value.text.trim().isEmpty || _busy ? null : _save,
+                      onPressed: value.text.trim().isEmpty || _busy
+                          ? null
+                          : _save,
                       child: const Text('저장'),
                     ),
                   ),

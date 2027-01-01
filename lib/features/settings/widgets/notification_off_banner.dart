@@ -16,8 +16,7 @@ class NotificationOffBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final systemOff =
-        !(ref.watch(notificationsEnabledProvider).value ?? true);
+    final systemOff = !(ref.watch(notificationsEnabledProvider).value ?? true);
     final alarms = ref.watch(notificationSettingsProvider).value;
     final noneEnabled = alarms != null && !alarms.any((a) => a.enabled);
     if (!systemOff && !noneEnabled) return const SizedBox.shrink();
