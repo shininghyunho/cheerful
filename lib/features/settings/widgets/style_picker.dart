@@ -10,6 +10,7 @@ extension CheerStyleView on CheerStyle {
     CheerStyle.wakeup => '각성하는 말',
     CheerStyle.quote => '명언',
     CheerStyle.fortune => '오늘의 운세',
+    CheerStyle.idiom => '사자성어',
   };
 
   IconData get icon => switch (this) {
@@ -18,6 +19,7 @@ extension CheerStyleView on CheerStyle {
     CheerStyle.wakeup => Icons.bolt,
     CheerStyle.quote => Icons.format_quote,
     CheerStyle.fortune => Icons.auto_awesome,
+    CheerStyle.idiom => Icons.menu_book,
   };
 
   Color get color => switch (this) {
@@ -26,6 +28,7 @@ extension CheerStyleView on CheerStyle {
     CheerStyle.wakeup => const Color(0xFF8F4700),
     CheerStyle.quote => const Color(0xFF5B3F99),
     CheerStyle.fortune => const Color(0xFF1B6B50),
+    CheerStyle.idiom => const Color(0xFF46525C),
   };
 }
 
@@ -66,5 +69,6 @@ class StylePicker extends StatelessWidget {
     CheerStyle.wakeup => '정신이 번쩍 들게 하는 따끔한 말',
     CheerStyle.quote => '짧고 오래 남는 문장',
     CheerStyle.fortune => '가볍게 즐기는 하루의 운세',
+    CheerStyle.idiom => '네 글자에 담긴 옛사람의 지혜',
   };
 }

@@ -101,6 +101,14 @@ void main() {
     }
   });
 
+  test('사자성어는 "사자성어(한자) — 뜻" 형식이고 모든 시간대에 나온다', () {
+    final format = RegExp(r'^[가-힣]{4,5}\([一-鿿豈-﫿]{4,5}\) — .+\.$');
+    for (final p in all.where((p) => p.style == CheerStyle.idiom)) {
+      expect(p.text, matches(format), reason: p.id);
+      expect(p.times, TimeSlot.values.toSet(), reason: p.id);
+    }
+  });
+
   test('작자를 모르는 명언은 표기가 하나다', () {
     expect(all.map((p) => p.author), isNot(contains('작자미상')));
   });
