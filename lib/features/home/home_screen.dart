@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/day_part.dart';
+import '../../app/router.dart';
 import '../../app/scene_scaffold.dart';
 import '../character/character_store.dart';
 import '../character/character_view.dart';
@@ -56,7 +58,9 @@ class HomeScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const NotificationOffBanner(),
+                    NotificationOffBanner(
+                      onTurnOn: () => context.go(AppRoutes.settings),
+                    ),
                     Text(
                       greeting,
                       style: Theme.of(context).textTheme.headlineSmall

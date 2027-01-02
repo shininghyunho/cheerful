@@ -18,10 +18,27 @@ import 'style_picker.dart';
 /// 된다. [minute]은 손을 뗐을 때 저장할 시간이다.
 typedef _Drag = ({int id, double? angle, int minute});
 
+/// 지금 지우고 있는 알림 ID. 빠르게 두 번 눌러도 한 번만 지운다.
+final _deleting = <int>{};
+
 /// 알림을 지우고 되돌릴 수 있는 안내를 띄운다.
 Future<void> deleteAlarm(
   BuildContext context,
   SettingsStore store, // 다른 화면으로 옮긴 뒤에도 되돌릴 수 있다.
+  NotificationSetting alarm, {
+  VoidCallback? onRestored,
+}) async {
+  if (!_deleting.add(alarm.id)) return;
+  try {
+    await _deleteAlarm(context, store, alarm, onRestored: onRestored);
+  } finally {
+    _deleting.remove(alarm.id);
+  }
+}
+
+Future<void> _deleteAlarm(
+  BuildContext context,
+  SettingsStore store,
   NotificationSetting alarm, {
   VoidCallback? onRestored,
 }) async {
@@ -68,6 +85,9 @@ class CheerClock extends ConsumerStatefulWidget {
 
 class _CheerClockState extends ConsumerState<CheerClock> {
   int? _selectedId;
+
+  /// 시간 선택창이 열려 있는지. 빠르게 두 번 눌러도 겹쳐 열리지 않게 한다.
+  bool _pickingTime = false;
 
   /// 손을 뗀 뒤에도 저장한 시간이 목록에 반영될 때까지 남겨 둔다.
   _Drag? _drag;
@@ -124,23 +144,29 @@ class _CheerClockState extends ConsumerState<CheerClock> {
   }
 
   Future<void> _pickTime(NotificationSetting alarm) async {
-    final messenger = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
-    _select(alarm.id);
-    final time = _timeOf(alarm);
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: time,
-      helpText: '알림 시간',
-    );
-    if (picked == null || picked == time) return;
-    final changed = await _store.setTime(
-      alarm.id,
-      picked.hour * 60 + picked.minute,
-    );
-    if (!changed) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('그 시간에는 이미 알림이 있어요')),
+    if (_pickingTime) return;
+    _pickingTime = true;
+    try {
+      final messenger = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
+      _select(alarm.id);
+      final time = _timeOf(alarm);
+      final picked = await showTimePicker(
+        context: context,
+        initialTime: time,
+        helpText: '알림 시간',
       );
+      if (picked == null || picked == time) return;
+      final changed = await _store.setTime(
+        alarm.id,
+        picked.hour * 60 + picked.minute,
+      );
+      if (!changed) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('그 시간에는 이미 알림이 있어요')),
+        );
+      }
+    } finally {
+      _pickingTime = false;
     }
   }
 

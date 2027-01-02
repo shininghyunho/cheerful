@@ -330,10 +330,14 @@ void main() {
     Future<String?> saved() async =>
         (await db.select(db.reactions).getSingle()).reply;
 
+    // 글자 수와 50자 제한이 보인다.
+    await tapVisible(tester, input);
+    expect(find.text('0 / 50자'), findsOneWidget);
+
     // 공백만 있으면 보낼 수 없다.
-    await tester.ensureVisible(input);
     await tester.enterText(input, '   ');
     await tester.pump();
+    expect(find.text('3 / 50자'), findsOneWidget);
     expect(tester.widget<IconButton>(send).onPressed, isNull);
 
     await tester.enterText(input, ' 고마워 ');
@@ -354,6 +358,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(input);
     await tester.enterText(input, '가' * 51);
+    await tester.pump();
+    expect(find.text('50 / 50자'), findsOneWidget);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(await saved(), '가' * 50);
@@ -500,6 +506,7 @@ void main() {
   testWidgets('앱이 켜져 있을 때 알림을 누르면 해당 응원이 열린다', (tester) async {
     await finishOnboarding();
     final id = await insertCheer();
+    final other = await insertCheer('advice-002');
     await pumpApp(tester);
     expect(find.text('도착한 응원'), findsNothing);
 
@@ -507,6 +514,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('도착한 응원'), findsOneWidget);
     expect(findPhrase(firstPhrase), findsOneWidget);
+
+    // 같은 알림을 다시 눌러도 상세 화면이 겹쳐 쌓이지 않는다.
+    gateway.tap(id);
+    await tester.pumpAndSettle();
+    expect(find.text('도착한 응원'), findsOneWidget);
+
+    // 다른 알림을 누르면 상세 화면이 교체된다.
+    gateway.tap(other);
+    await tester.pumpAndSettle();
+    expect(find.text('도착한 응원'), findsOneWidget);
+    expect(findPhrase(firstPhrase), findsNothing);
+
+    // 한 번만 뒤로 가면 홈이다.
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
   });
 
   testWidgets('종료된 앱을 알림으로 열면 해당 응원이 열리고 뒤로 가면 홈이다', (tester) async {
@@ -573,6 +596,31 @@ void main() {
     gateway.enabled = true;
     await leaveAndReturn(tester);
     expect(find.text('알림이 꺼져 있어요'), findsNothing);
+  });
+
+  testWidgets('켜진 알림이 없으면 홈과 설정에서 알리고 켜는 길을 보여준다', (tester) async {
+    await finishOnboarding();
+    await db
+        .update(db.notificationSettings)
+        .write(const NotificationSettingsCompanion(enabled: Value(false)));
+    await pumpApp(tester);
+    expect(find.text('켜진 알림이 없어요'), findsOneWidget);
+    expect(find.text('정해둔 시간에 응원을 보내드릴게요.'), findsNothing);
+    expect(find.text('켜진 알림이 없어요. 설정에서 알림을 켜주세요.'), findsOneWidget);
+
+    await tapText(tester, '알림 켜기');
+    expect(find.text('응원 시계'), findsOneWidget);
+    expect(find.text('켜진 알림이 없어요'), findsOneWidget);
+    expect(find.text('알림 켜기'), findsNothing);
+
+    // 알림을 하나 켜면 안내가 사라진다.
+    await tapVisible(tester, find.byType(Switch));
+    await tester.pump(syncDelay);
+    await tester.pumpAndSettle();
+    expect(find.text('켜진 알림이 없어요'), findsNothing);
+
+    await tapText(tester, '홈');
+    expect(find.text('정해둔 시간에 응원을 보내드릴게요.'), findsOneWidget);
   });
 
   /// 고른 알림의 시간.
@@ -1997,6 +2045,34 @@ void main() {
             .onPressed,
         isNull,
       );
+    });
+
+    testWidgets('문구 추가와 저장을 빠르게 두 번 눌러도 한 번만 실행된다', (tester) async {
+      await finishOnboarding();
+      await pumpApp(tester);
+      await openPhrases(tester);
+
+      final add = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '+ 문구 추가'),
+      );
+      add.onPressed!();
+      add.onPressed!();
+      await tester.pumpAndSettle();
+      expect(find.text('새 문구'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '한 번만 저장');
+      await tester.pumpAndSettle();
+      final save = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '저장'),
+      );
+      save.onPressed!();
+      save.onPressed!();
+      await tester.pumpAndSettle();
+      await finishSync(tester);
+      expect([for (final (_, p) in await mine()) p], ['한 번만 저장']);
+      // 창이 한 번만 닫혀 목록에 남아 있다.
+      expect(find.text('+ 문구 추가'), findsOneWidget);
     });
 
     testWidgets('다른 알림이 있는 시간은 건너뛴다', (tester) async {

@@ -8,6 +8,7 @@ import '../cheer/widgets/phrase_text.dart';
 import '../cheer/widgets/reply_buttons.dart';
 import '../cheer/widgets/xp_toast.dart';
 import '../history/history_store.dart';
+import '../settings/settings_store.dart';
 
 /// 가장 최근에 받은 응원. 좋아요와 답장을 바로 남길 수 있다.
 class LatestCheerCard extends ConsumerWidget {
@@ -29,9 +30,15 @@ class LatestCheerCard extends ConsumerWidget {
   Widget _content(BuildContext context, WidgetRef ref, HistoryEntry? entry) {
     final theme = Theme.of(context);
     if (entry == null) {
+      final alarms = ref.watch(notificationSettingsProvider).value;
+      final noneEnabled = alarms != null && !alarms.any((a) => a.enabled);
       return SizedBox(
         width: double.infinity,
-        child: Text('정해둔 시간에 응원을 보내드릴게요.', style: theme.textTheme.titleMedium),
+        child: Text(
+          // 켜진 알림이 없으면 보내겠다고 안내하지 않는다.
+          noneEnabled ? '켜진 알림이 없어요. 설정에서 알림을 켜주세요.' : '정해둔 시간에 응원을 보내드릴게요.',
+          style: theme.textTheme.titleMedium,
+        ),
       );
     }
     final (:cheer, :phrase, :reaction) = entry;
